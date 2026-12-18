@@ -1,0 +1,310 @@
+<template>
+  <div class="page">
+    <text class="title">HA 腕控</text>
+    <text class="status-text">{{ statusText }}</text>
+
+    <!--
+      注意：这里刻意用「固定按钮位」而不是 for 循环。
+      小米手环 10 Pro 的 Vela 5 运行时对 for 循环里的动态索引/tid 有漏刷 bug，
+      会导致 DomComponent builder is null -> 黑屏。每个按钮的状态预先算好放进
+      data，模板里只做最简单的 {{}} 绑定（已在 2048N 等真机项目验证过的写法）。
+    -->
+    <div class="grid">
+      <div class="btn {{c0}}" @click="tap0"><text class="btn-label">{{t0}}</text><text class="btn-state">{{s0}}</text></div>
+      <div class="btn {{c1}}" @click="tap1"><text class="btn-label">{{t1}}</text><text class="btn-state">{{s1}}</text></div>
+      <div class="btn {{c2}}" @click="tap2"><text class="btn-label">{{t2}}</text><text class="btn-state">{{s2}}</text></div>
+      <div class="btn {{c3}}" @click="tap3"><text class="btn-label">{{t3}}</text><text class="btn-state">{{s3}}</text></div>
+      <div class="btn {{c4}}" @click="tap4"><text class="btn-label">{{t4}}</text><text class="btn-state">{{s4}}</text></div>
+      <div class="btn {{c5}}" @click="tap5"><text class="btn-label">{{t5}}</text><text class="btn-state">{{s5}}</text></div>
+    </div>
+
+    <text class="footer">{{ footerText }}</text>
+  </div>
+</template>
+
+<style>
+  .page {
+    flex-direction: column;
+    width: 336px;
+    height: 480px;
+    padding: 14px 12px 10px 12px;
+    background-color: #101218;
+  }
+  .title {
+    height: 44px;
+    font-size: 26px;
+    color: #ffffff;
+    font-weight: bold;
+    text-align: center;
+  }
+  .status-text {
+    height: 30px;
+    font-size: 15px;
+    color: #ffcc80;
+    text-align: center;
+    lines: 1;
+    text-overflow: ellipsis;
+  }
+  .grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-content: flex-start;
+    flex: 1;
+    padding: 6px 0 6px 0;
+  }
+  .btn {
+    width: 148px;
+    height: 96px;
+    margin: 8px 0 8px 0;
+    border-radius: 14px;
+    border-width: 2px;
+    border-color: #455a64;
+    background-color: #263238;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn-on {
+    background-color: #1b5e20;
+    border-color: #4caf50;
+  }
+  .btn-off {
+    background-color: #263238;
+    border-color: #455a64;
+  }
+  .btn-action {
+    background-color: #0d47a1;
+    border-color: #42a5f5;
+  }
+  .btn-hidden {
+    background-color: #101218;
+    border-color: #101218;
+  }
+  .btn-label {
+    font-size: 19px;
+    color: #ffffff;
+    lines: 1;
+    text-overflow: ellipsis;
+  }
+  .btn-state {
+    font-size: 15px;
+    color: #cfd8dc;
+    margin-top: 8px;
+  }
+  .footer {
+    height: 24px;
+    font-size: 13px;
+    color: #78909c;
+    text-align: center;
+  }
+</style>
+
+<script>
+import { BUTTONS, HA, SETTINGS } from '../../common/config'
+import { init as initBridge, isConnected, diag } from '../../common/fetch-bridge'
+import { runButton, readButtonState, ping } from '../../common/ha-client'
+import prompt from '@system.prompt'
+import vibrator from '@system.vibrator'
+
+function safeToast(msg) {
+  try {
+    prompt.showToast({ message: msg, duration: SETTINGS.toastMs || 1200 })
+  } catch (e) {}
+}
+
+function safeVibrate() {
+  try { vibrator.vibrate({ mode: 'short' }) } catch (e) {}
+}
+
+let bridgeReady = false
+function ensureBridge() {
+  if (bridgeReady) return true
+  try {
+    initBridge()
+    bridgeReady = true
+    return true
+  } catch (e) {
+    return false
+  }
+}
+
+export default {
+  data: {
+    statusText: '就绪',
+    footerText: '抬起手腕 · 点击控制家居',
+    t0: '', s0: '', c0: 'btn-hidden',
+    t1: '', s1: '', c1: 'btn-hidden',
+    t2: '', s2: '', c2: 'btn-hidden',
+    t3: '', s3: '', c3: 'btn-hidden',
+    t4: '', s4: '', c4: 'btn-hidden',
+    t5: '', s5: '', c5: 'btn-hidden',
+    refreshTimer: null,
+    linkTimer: null,
+    tokenMissing: false,
+    btns: [],
+  },
+
+  // 最多支持 6 个按钮位，多余的显示为空
+  onInit() {
+    const src = Array.isArray(BUTTONS) ? BUTTONS : []
+    const labels = ['t0', 't1', 't2', 't3', 't4', 't5']
+    const states = ['s0', 's1', 's2', 's3', 's4', 's5']
+    const classes = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5']
+
+    this.btns = []
+    for (let i = 0; i < 6; i += 1) {
+      const b = src[i]
+      if (b) {
+        this[labels[i]] = b.label || ('按钮' + (i + 1))
+        this[classes[i]] = b.kind === 'toggle' ? 'btn-off' : 'btn-action'
+        this[states[i]] = b.kind === 'toggle' ? '关' : '▶'
+        const item = {
+          label: b.label || '',
+          kind: b.kind,
+          call: b.call,
+          state: b.state,
+          on: false,
+          busy: false,
+          index: i,
+        }
+        this.btns.push(item)
+      } else {
+        this[labels[i]] = ''
+        this[states[i]] = ''
+        this[classes[i]] = 'btn-hidden'
+      }
+    }
+
+    try {
+      this.tokenMissing = !HA.token || HA.token.indexOf('PASTE_YOUR') >= 0
+    } catch (e) {
+      this.tokenMissing = true
+    }
+  },
+
+  onReady() {
+    if (!ensureBridge()) {
+      this.statusText = '蓝牙模块不可用'
+      return
+    }
+    if (this.tokenMissing) {
+      this.statusText = '请配置 config.js 令牌'
+      safeToast('请先配置 HA 地址和令牌')
+      return
+    }
+    this.statusText = '连接中...'
+    this.checkLink()
+    try {
+      this.pingHA()
+      this.refreshStates()
+      this.linkTimer = setInterval(() => this.checkLink(), 5000)
+      if (SETTINGS.stateRefreshMs > 0) {
+        this.refreshTimer = setInterval(() => this.refreshStates(), SETTINGS.stateRefreshMs)
+      }
+    } catch (e) {
+      this.statusText = '初始化异常'
+    }
+  },
+
+  onDestroy() {
+    try {
+      if (this.refreshTimer) { clearInterval(this.refreshTimer); this.refreshTimer = null }
+      if (this.linkTimer) { clearInterval(this.linkTimer); this.linkTimer = null }
+    } catch (e) {}
+  },
+
+  checkLink() {
+    try {
+      isConnected((ok) => {
+        const d = diag()
+        // 底部诊断码：L=链路 H=握手 E=最近错误
+        this.footerText = 'L' + d.link + ' H' + d.hs + (d.err ? ' E:' + d.err.slice(0, 16) : '')
+        if (!ok) this.statusText = '网桥未连接 · 打开 AstroBox'
+      })
+    } catch (e) {}
+  },
+
+  pingHA() {
+    try {
+      ping()
+        .then(() => { this.statusText = '已连接 HA' })
+        .catch((err) => {
+          // 显示具体原因，便于定位：超时=网桥没转发；HTTP 401=令牌错；HTTP xxx=HA 拒绝
+          const msg = err && err.message ? err.message : '未知错误'
+          this.statusText = 'HA失败: ' + msg.slice(0, 18)
+        })
+    } catch (e) {
+      this.statusText = 'HA异常: ' + (e && e.message ? e.message.slice(0, 18) : 'unknown')
+    }
+  },
+
+  refreshStates() {
+    if (this.tokenMissing) return
+    try {
+      const self = this
+      this.btns.forEach((b) => {
+        if (b.kind !== 'toggle') return
+        readButtonState(b).then((state) => {
+          if (!state) return
+          const onVal = b.state && b.state.onValue ? b.state.onValue : 'on'
+          b.on = state === onVal
+          self.updateBtn(b)
+        }).catch(() => {})
+      })
+    } catch (e) {}
+  },
+
+  updateBtn(b) {
+    const i = b.index
+    const classes = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5']
+    const states = ['s0', 's1', 's2', 's3', 's4', 's5']
+    this[classes[i]] = b.kind === 'toggle' ? (b.on ? 'btn-on' : 'btn-off') : 'btn-action'
+    this[states[i]] = b.kind === 'toggle' ? (b.on ? '开' : '关') : '▶'
+  },
+
+  tap(i) {
+    if (this.tokenMissing) {
+      safeToast('请先配置 HA 地址和令牌')
+      return
+    }
+    const b = this.btns[i]
+    if (!b || b.busy) return
+    if (!ensureBridge()) {
+      safeToast('蓝牙模块不可用')
+      return
+    }
+    b.busy = true
+    safeVibrate()
+    try {
+      runButton(b)
+        .then(() => {
+          safeToast('已执行：' + b.label)
+          this.statusText = '已执行：' + b.label
+          if (b.kind === 'toggle') {
+            b.on = !b.on
+            this.updateBtn(b)
+            setTimeout(() => this.refreshStates(), 800)
+          }
+        })
+        .catch((err) => {
+          safeToast('执行失败')
+          this.statusText = '失败：' + (err && err.message ? err.message.slice(0, 20) : '未知错误')
+        })
+        .then(() => {
+          b.busy = false
+        })
+    } catch (e) {
+      b.busy = false
+      safeToast('执行异常')
+    }
+  },
+
+  tap0() { this.tap(0) },
+  tap1() { this.tap(1) },
+  tap2() { this.tap(2) },
+  tap3() { this.tap(3) },
+  tap4() { this.tap(4) },
+  tap5() { this.tap(5) },
+}
+</script>

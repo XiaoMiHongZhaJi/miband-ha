@@ -1,0 +1,32 @@
+# 依赖
+node_modules/
+
+# 快应用编译产物（可能内含填好的 HA 令牌，绝不提交）
+quickapp/build/
+quickapp/dist/
+.temp_quickapp/
+
+# 签名私钥（自签名证书，仅本地构建用，绝不提交）
+# 证书 certificate.pem 可保留，但私钥 private.pem 必须排除
+quickapp/sign/**/private.pem
+*.pem.key
+
+# npm 临时缓存
+.npmcache*/
+npm-debug.log*
+
+# WorkBuddy 内部数据
+.workbuddy/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# 环境变量 / 密钥类文件
+.env
+.env.*
+*.token
+secrets.*
