@@ -1,24 +1,38 @@
 <template>
-  <div class="page">
-    <text class="title">HA 腕控</text>
+  <div class="page" @swipe="onSwipe" @touchstart="onTouchStart" @touchend="onTouchEnd">
+    <text class="title" @longpress="onTitleLongPress" @click="onTitleClick">HA 腕控</text>
     <text class="status-text">{{ statusText }}</text>
 
     <!--
       注意：这里刻意用「固定按钮位」而不是 for 循环。
       小米手环 10 Pro 的 Vela 5 运行时对 for 循环里的动态索引/tid 有漏刷 bug，
-      会导致 DomComponent builder is null -> 黑屏。每个按钮的状态预先算好放进
-      data，模板里只做最简单的 {{}} 绑定（已在 2048N 等真机项目验证过的写法）。
+      会导致 DomComponent builder is null -> 黑屏。分页数据由 JS 预先算好放进
+      固定的 t0..t5 / s0..s5 / c0..c5，模板里只做最简单的 {{}} 绑定。
     -->
-    <div class="grid">
-      <div class="btn {{c0}}" @click="tap0"><text class="btn-label">{{t0}}</text><text class="btn-state">{{s0}}</text></div>
-      <div class="btn {{c1}}" @click="tap1"><text class="btn-label">{{t1}}</text><text class="btn-state">{{s1}}</text></div>
-      <div class="btn {{c2}}" @click="tap2"><text class="btn-label">{{t2}}</text><text class="btn-state">{{s2}}</text></div>
-      <div class="btn {{c3}}" @click="tap3"><text class="btn-label">{{t3}}</text><text class="btn-state">{{s3}}</text></div>
-      <div class="btn {{c4}}" @click="tap4"><text class="btn-label">{{t4}}</text><text class="btn-state">{{s4}}</text></div>
-      <div class="btn {{c5}}" @click="tap5"><text class="btn-label">{{t5}}</text><text class="btn-state">{{s5}}</text></div>
+    <div class="grid {{animClass}}" @swipe="onSwipe">
+      <div class="btn {{c0}}" @click="tap0" @swipe="onSwipe"><text class="btn-label">{{t0}}</text><text class="btn-state">{{s0}}</text></div>
+      <div class="btn {{c1}}" @click="tap1" @swipe="onSwipe"><text class="btn-label">{{t1}}</text><text class="btn-state">{{s1}}</text></div>
+      <div class="btn {{c2}}" @click="tap2" @swipe="onSwipe"><text class="btn-label">{{t2}}</text><text class="btn-state">{{s2}}</text></div>
+      <div class="btn {{c3}}" @click="tap3" @swipe="onSwipe"><text class="btn-label">{{t3}}</text><text class="btn-state">{{s3}}</text></div>
+      <div class="btn {{c4}}" @click="tap4" @swipe="onSwipe"><text class="btn-label">{{t4}}</text><text class="btn-state">{{s4}}</text></div>
+      <div class="btn {{c5}}" @click="tap5" @swipe="onSwipe"><text class="btn-label">{{t5}}</text><text class="btn-state">{{s5}}</text></div>
     </div>
 
-    <text class="footer">{{ footerText }}</text>
+    <!-- 提示与页面指示器共用同一行：启动先显示退出提示，几秒后切换为指示器 -->
+    <div class="bar">
+      <text class="bar-hint {{hintClass}}">{{ hintText }}</text>
+      <div class="dots {{dotsClass}}">
+        <text class="page-num">{{ pageText }}</text>
+        <div class="dot {{d0}}" @click="dot0"></div>
+        <div class="dot {{d1}}" @click="dot1"></div>
+        <div class="dot {{d2}}" @click="dot2"></div>
+        <div class="dot {{d3}}" @click="dot3"></div>
+        <div class="dot {{d4}}" @click="dot4"></div>
+        <div class="dot {{d5}}" @click="dot5"></div>
+        <div class="dot {{d6}}" @click="dot6"></div>
+        <div class="dot {{d7}}" @click="dot7"></div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -27,18 +41,18 @@
     flex-direction: column;
     width: 336px;
     height: 480px;
-    padding: 14px 12px 10px 12px;
+    padding: 10px 12px 8px 12px;
     background-color: #101218;
   }
   .title {
-    height: 44px;
-    font-size: 26px;
+    height: 38px;
+    font-size: 24px;
     color: #ffffff;
     font-weight: bold;
     text-align: center;
   }
   .status-text {
-    height: 30px;
+    height: 26px;
     font-size: 15px;
     color: #ffcc80;
     text-align: center;
@@ -50,12 +64,12 @@
     flex-wrap: wrap;
     justify-content: space-between;
     align-content: flex-start;
-    flex: 1;
-    padding: 6px 0 6px 0;
+    height: 368px;
+    padding: 0;
   }
   .btn {
     width: 148px;
-    height: 96px;
+    height: 106px;
     margin: 8px 0 8px 0;
     border-radius: 14px;
     border-width: 2px;
@@ -82,30 +96,120 @@
     border-color: #101218;
   }
   .btn-label {
-    font-size: 19px;
+    font-size: 21px;
     color: #ffffff;
     lines: 1;
     text-overflow: ellipsis;
   }
   .btn-state {
-    font-size: 15px;
+    font-size: 16px;
     color: #cfd8dc;
-    margin-top: 8px;
+    margin-top: 10px;
   }
-  .footer {
-    height: 24px;
-    font-size: 13px;
-    color: #78909c;
+  .bar {
+    height: 30px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+  }
+  .bar-hint {
+    color: #ffcc80;
     text-align: center;
+    lines: 1;
+    text-overflow: ellipsis;
+  }
+  .hint-show {
+    width: 312px;
+    height: 30px;
+    font-size: 13px;
+    opacity: 1;
+  }
+  .hint-hide {
+    width: 0;
+    height: 0;
+    font-size: 0;
+    opacity: 0;
+    margin: 0;
+  }
+  .dots {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+  }
+  .dots-show {
+    width: 312px;
+    height: 30px;
+    opacity: 1;
+  }
+  .dots-hide {
+    width: 0;
+    height: 0;
+    opacity: 0;
+    margin: 0;
+  }
+  .page-num {
+    font-size: 13px;
+    color: #90a4ae;
+    margin-right: 10px;
+  }
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 5px;
+    margin: 0 4px;
+    transition-property: background-color, width, height;
+    transition-duration: 200ms;
+    transition-timing-function: ease-out;
+  }
+  .dot-on {
+    width: 13px;
+    height: 13px;
+    border-radius: 7px;
+    background-color: #42a5f5;
+  }
+  .dot-off {
+    background-color: #455a64;
+  }
+  .dot-none {
+    width: 0;
+    height: 0;
+    margin: 0;
+    transition-duration: 0ms;
+    background-color: #101218;
+  }
+  /* 翻页过渡动画：只做淡入，不做 translateX 位移。
+     手环屏幕小，按钮区位移会让整个界面看起来在飘动；纯透明度过渡既柔和又稳定。
+     两套同效果不同名的动画交替使用，保证连续同向翻页也能重播。 */
+  .anim-r1, .anim-r2, .anim-l1, .anim-l2 {
+    animation-duration: 180ms;
+    animation-timing-function: ease-out;
+  }
+  .anim-r1 { animation-name: pageFade1; }
+  .anim-r2 { animation-name: pageFade2; }
+  .anim-l1 { animation-name: pageFade1; }
+  .anim-l2 { animation-name: pageFade2; }
+  @keyframes pageFade1 {
+    0% { opacity: 0.3; }
+    100% { opacity: 1; }
+  }
+  @keyframes pageFade2 {
+    0% { opacity: 0.3; }
+    100% { opacity: 1; }
   }
 </style>
 
 <script>
 import { BUTTONS, HA, SETTINGS } from '../../common/config'
-import { init as initBridge, isConnected, diag } from '../../common/fetch-bridge'
+import { init as initBridge, isConnected } from '../../common/fetch-bridge'
 import { runButton, readButtonState, ping } from '../../common/ha-client'
 import prompt from '@system.prompt'
 import vibrator from '@system.vibrator'
+
+const SLOTS_PER_PAGE = 6
+const MAX_PAGES = 8
+
+let bridgeReady = false
+let lastSwipeAt = 0
 
 function safeToast(msg) {
   try {
@@ -117,7 +221,6 @@ function safeVibrate() {
   try { vibrator.vibrate({ mode: 'short' }) } catch (e) {}
 }
 
-let bridgeReady = false
 function ensureBridge() {
   if (bridgeReady) return true
   try {
@@ -129,58 +232,99 @@ function ensureBridge() {
   }
 }
 
+function getTouchPoint(e) {
+  try {
+    if (!e) return null
+    if (e.changedTouches && e.changedTouches.length > 0) return e.changedTouches[0]
+    if (e.touches && e.touches.length > 0) return e.touches[0]
+  } catch (err) {}
+  return null
+}
+
 export default {
   data: {
     statusText: '就绪',
-    footerText: '抬起手腕 · 点击控制家居',
+    hintText: '长按标题或底部上滑退出',
+    hintClass: 'hint-show',
+    dotsClass: 'dots-hide',
+    hintTimer: null,
     t0: '', s0: '', c0: 'btn-hidden',
     t1: '', s1: '', c1: 'btn-hidden',
     t2: '', s2: '', c2: 'btn-hidden',
     t3: '', s3: '', c3: 'btn-hidden',
     t4: '', s4: '', c4: 'btn-hidden',
     t5: '', s5: '', c5: 'btn-hidden',
+    d0: 'dot-none', d1: 'dot-none', d2: 'dot-none', d3: 'dot-none',
+    d4: 'dot-none', d5: 'dot-none', d6: 'dot-none', d7: 'dot-none',
+    animClass: '',
+    animFlip: false,
+    page: 0,
+    pageCount: 1,
+    pageText: '1/1',
+    touchStartX: null,
+    touchStartY: null,
+    lastTitleTapAt: 0,
     refreshTimer: null,
     linkTimer: null,
     tokenMissing: false,
     btns: [],
   },
 
-  // 最多支持 6 个按钮位，多余的显示为空
   onInit() {
     const src = Array.isArray(BUTTONS) ? BUTTONS : []
     const labels = ['t0', 't1', 't2', 't3', 't4', 't5']
     const states = ['s0', 's1', 's2', 's3', 's4', 's5']
     const classes = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5']
+    const total = Math.min(src.length, SLOTS_PER_PAGE * MAX_PAGES)
 
     this.btns = []
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < total; i += 1) {
       const b = src[i]
+      if (!b) continue
+      this.btns.push({
+        label: b.label || ('按钮' + (i + 1)),
+        kind: b.kind,
+        call: b.call,
+        state: b.state,
+        on: false,
+        busy: false,
+        index: i,
+      })
+    }
+
+    const count = Math.ceil(this.btns.length / SLOTS_PER_PAGE)
+    this.pageCount = count < 1 ? 1 : count
+    this.page = 0
+
+    for (let s = 0; s < SLOTS_PER_PAGE; s += 1) {
+      const b = this.btns[s]
       if (b) {
-        this[labels[i]] = b.label || ('按钮' + (i + 1))
-        this[classes[i]] = b.kind === 'toggle' ? 'btn-off' : 'btn-action'
-        this[states[i]] = b.kind === 'toggle' ? '关' : '▶'
-        const item = {
-          label: b.label || '',
-          kind: b.kind,
-          call: b.call,
-          state: b.state,
-          on: false,
-          busy: false,
-          index: i,
-        }
-        this.btns.push(item)
+        this[labels[s]] = b.label
+        this[classes[s]] = b.kind === 'toggle' ? 'btn-off' : 'btn-action'
+        this[states[s]] = b.kind === 'toggle' ? '关' : '▶'
       } else {
-        this[labels[i]] = ''
-        this[states[i]] = ''
-        this[classes[i]] = 'btn-hidden'
+        this[labels[s]] = ''
+        this[states[s]] = ''
+        this[classes[s]] = 'btn-hidden'
       }
     }
+    this.renderDots()
 
     try {
       this.tokenMissing = !HA.token || HA.token.indexOf('PASTE_YOUR') >= 0
     } catch (e) {
       this.tokenMissing = true
     }
+
+    // 启动先显示退出提示，3.5 秒后隐藏提示并显示页面指示器
+    this.hintClass = 'hint-show'
+    this.dotsClass = 'dots-hide'
+    if (this.hintTimer) clearTimeout(this.hintTimer)
+    this.hintTimer = setTimeout(() => {
+      this.hintClass = 'hint-hide'
+      this.dotsClass = 'dots-show'
+      this.hintTimer = null
+    }, 3500)
   },
 
   onReady() {
@@ -211,15 +355,167 @@ export default {
     try {
       if (this.refreshTimer) { clearInterval(this.refreshTimer); this.refreshTimer = null }
       if (this.linkTimer) { clearInterval(this.linkTimer); this.linkTimer = null }
+      if (this.hintTimer) { clearTimeout(this.hintTimer); this.hintTimer = null }
     } catch (e) {}
   },
+
+  // 手环系统返回手势/按键兜底：直接退出应用
+  onBackPress() {
+    this.exitApp()
+    return true
+  },
+
+  // 主退出入口：长按标题退出。横向滑动全部用于循环翻页，不与退出冲突。
+  onTitleLongPress() {
+    safeVibrate()
+    this.exitApp()
+  },
+
+  // 双击标题也可退出（400ms 内连续点两次）
+  onTitleClick() {
+    const now = Date.now()
+    if (now - this.lastTitleTapAt < 400) {
+      this.lastTitleTapAt = 0
+      safeVibrate()
+      this.exitApp()
+      return
+    }
+    this.lastTitleTapAt = now
+  },
+
+  exitApp() {
+    try {
+      if (this.$app && typeof this.$app.exit === 'function') {
+        this.$app.exit()
+      }
+    } catch (e) {}
+  },
+
+  renderDots() {
+    const keys = ['d0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7']
+    for (let i = 0; i < MAX_PAGES; i += 1) {
+      if (i >= this.pageCount) {
+        this[keys[i]] = 'dot-none'
+      } else if (i === this.page) {
+        this[keys[i]] = 'dot-on'
+      } else {
+        this[keys[i]] = 'dot-off'
+      }
+    }
+    this.pageText = (this.page + 1) + '/' + this.pageCount
+  },
+
+  renderPage() {
+    const labels = ['t0', 't1', 't2', 't3', 't4', 't5']
+    const states = ['s0', 's1', 's2', 's3', 's4', 's5']
+    const classes = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5']
+    const base = this.page * SLOTS_PER_PAGE
+    for (let s = 0; s < SLOTS_PER_PAGE; s += 1) {
+      const b = this.btns[base + s]
+      if (b) {
+        this[labels[s]] = b.label
+        this[classes[s]] = b.kind === 'toggle' ? (b.on ? 'btn-on' : 'btn-off') : 'btn-action'
+        this[states[s]] = b.kind === 'toggle' ? (b.on ? '开' : '关') : '▶'
+      } else {
+        this[labels[s]] = ''
+        this[states[s]] = ''
+        this[classes[s]] = 'btn-hidden'
+      }
+    }
+    this.renderDots()
+  },
+
+  playSlide(fromRight) {
+    this.animFlip = !this.animFlip
+    const n = this.animFlip ? '2' : '1'
+    this.animClass = fromRight ? ('anim-r' + n) : ('anim-l' + n)
+  },
+
+  // 左右滑动循环翻页：到边界后回到另一端的首页/末页，不退出程序
+  handleSwipe(dir) {
+    if (this.pageCount <= 1) return
+    if (dir === 'left') {
+      const next = this.page + 1 >= this.pageCount ? 0 : this.page + 1
+      this.goPage(next, true)
+    } else if (dir === 'right') {
+      const next = this.page - 1 < 0 ? this.pageCount - 1 : this.page - 1
+      this.goPage(next, false)
+    }
+  },
+
+  onSwipe(e) {
+    const dir = e && e.direction ? e.direction : ''
+    if (dir !== 'left' && dir !== 'right') return
+    const now = Date.now()
+    if (now - lastSwipeAt < 500) return
+    lastSwipeAt = now
+    this.handleSwipe(dir)
+  },
+
+  onTouchStart(e) {
+    try {
+      const p = getTouchPoint(e)
+      if (!p) return
+      this.touchStartX = p.clientX
+      this.touchStartY = p.clientY
+    } catch (err) {}
+  },
+
+  onTouchEnd(e) {
+    try {
+      const p = getTouchPoint(e)
+      const sx = this.touchStartX
+      const sy = this.touchStartY
+      this.touchStartX = null
+      this.touchStartY = null
+      if (!p || sx === null || sy === null) return
+      const dx = p.clientX - sx
+      const dy = p.clientY - sy
+
+      // 底部上滑退出：起点在屏幕下方 90px 内，向上滑超过 50px 且纵向为主
+      if (sy >= 390 && dy <= -50 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+        safeVibrate()
+        this.exitApp()
+        return
+      }
+
+      if (Date.now() - lastSwipeAt < 500) return
+      if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy)) return
+      lastSwipeAt = Date.now()
+      this.handleSwipe(dx < 0 ? 'left' : 'right')
+    } catch (err) {}
+  },
+
+  turnPage(delta) {
+    if (this.pageCount <= 1) return
+    const next = this.page + delta
+    if (next < 0 || next >= this.pageCount) return
+    this.playSlide(delta > 0)
+    this.page = next
+    safeVibrate()
+    this.renderPage()
+  },
+
+  goPage(i, fromRight) {
+    if (i < 0 || i >= this.pageCount || i === this.page) return
+    this.playSlide(fromRight !== undefined ? fromRight : i > this.page)
+    this.page = i
+    safeVibrate()
+    this.renderPage()
+  },
+
+  dot0() { this.goPage(0) },
+  dot1() { this.goPage(1) },
+  dot2() { this.goPage(2) },
+  dot3() { this.goPage(3) },
+  dot4() { this.goPage(4) },
+  dot5() { this.goPage(5) },
+  dot6() { this.goPage(6) },
+  dot7() { this.goPage(7) },
 
   checkLink() {
     try {
       isConnected((ok) => {
-        const d = diag()
-        // 底部诊断码：L=链路 H=握手 E=最近错误
-        this.footerText = 'L' + d.link + ' H' + d.hs + (d.err ? ' E:' + d.err.slice(0, 16) : '')
         if (!ok) this.statusText = '网桥未连接 · 打开 AstroBox'
       })
     } catch (e) {}
@@ -230,7 +526,6 @@ export default {
       ping()
         .then(() => { this.statusText = '已连接 HA' })
         .catch((err) => {
-          // 显示具体原因，便于定位：超时=网桥没转发；HTTP 401=令牌错；HTTP xxx=HA 拒绝
           const msg = err && err.message ? err.message : '未知错误'
           this.statusText = 'HA失败: ' + msg.slice(0, 18)
         })
@@ -256,19 +551,22 @@ export default {
   },
 
   updateBtn(b) {
-    const i = b.index
+    const slot = b.index % SLOTS_PER_PAGE
+    if (Math.floor(b.index / SLOTS_PER_PAGE) !== this.page) return
     const classes = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5']
     const states = ['s0', 's1', 's2', 's3', 's4', 's5']
-    this[classes[i]] = b.kind === 'toggle' ? (b.on ? 'btn-on' : 'btn-off') : 'btn-action'
-    this[states[i]] = b.kind === 'toggle' ? (b.on ? '开' : '关') : '▶'
+    this[classes[slot]] = b.kind === 'toggle' ? (b.on ? 'btn-on' : 'btn-off') : 'btn-action'
+    this[states[slot]] = b.kind === 'toggle' ? (b.on ? '开' : '关') : '▶'
   },
 
   tap(i) {
+    // 滑动刚结束时避免误触发点击
+    if (Date.now() - lastSwipeAt < 300) return
     if (this.tokenMissing) {
       safeToast('请先配置 HA 地址和令牌')
       return
     }
-    const b = this.btns[i]
+    const b = this.btns[this.page * SLOTS_PER_PAGE + i]
     if (!b || b.busy) return
     if (!ensureBridge()) {
       safeToast('蓝牙模块不可用')

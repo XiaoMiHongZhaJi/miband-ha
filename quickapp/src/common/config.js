@@ -62,7 +62,9 @@ export const SETTINGS = {
  *   输入布尔：  input_boolean.toggle                              entity: input_boolean.xxx
  *   罩/窗帘：   cover.open_cover / cover.close_cover              entity: cover.xxx
  * ---------------------------------------------------------------------------
- * 下面是一组示例按钮，请把 entity_id 换成你自己的实体。最多支持 6 个按钮位。
+ * 下面是一组示例按钮，请把 entity_id 换成你自己的实体。
+ * 按钮数量不限：每页显示 6 个，左右滑动切换页面，下方圆点显示当前页并可点击跳转。
+ * 最多支持 8 页（48 个按钮），超出部分会被忽略。
  */
 export const BUTTONS = [
   {
