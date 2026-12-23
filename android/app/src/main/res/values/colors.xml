@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#2563EB</color>
+    <color name="colorOnPrimary">#FFFFFF</color>
+    <color name="colorPrimaryContainer">#DBEAFE</color>
+    <color name="colorOnPrimaryContainer">#1E40AF</color>
+    <color name="colorSecondary">#0D9488</color>
+    <color name="colorOnSecondary">#FFFFFF</color>
+    <color name="colorSecondaryContainer">#CCFBF1</color>
+    <color name="colorOnSecondaryContainer">#115E59</color>
+    <color name="colorError">#DC2626</color>
+    <color name="status_ok">#16A34A</color>
+    <color name="status_warn">#D97706</color>
+    <color name="status_err">#DC2626</color>
+    <color name="status_idle">#94A3B8</color>
+    <color name="log_debug">#64748B</color>
+    <color name="log_info">#2563EB</color>
+    <color name="log_warn">#D97706</color>
+    <color name="log_error">#DC2626</color>
+</resources>

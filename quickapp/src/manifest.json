@@ -2,15 +2,16 @@
   "package": "com.miband.ha",
   "name": "HA腕控",
   "icon": "/common/icon.png",
-  "versionName": "1.1.5",
-  "versionCode": 10,
-  "description": "Home Assistant 腕上控制器",
-  "minPlatformVersion": 1000,
+  "versionName": "2.0.0",
+  "versionCode": 11,
+  "description": "Home Assistant 腕上控制器（配合手机伴侣 App）",
+  "minPlatformVersion": 1200,
   "deviceTypeList": ["watch"],
   "features": [
     { "name": "system.interconnect" },
     { "name": "system.prompt" },
-    { "name": "system.vibrator" }
+    { "name": "system.vibrator" },
+    { "name": "system.storage" }
   ],
   "config": {
     "logLevel": "off",

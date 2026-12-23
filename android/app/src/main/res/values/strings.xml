@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">HA 腕控伴侣</string>
+    <string name="tab_home">总览</string>
+    <string name="tab_entities">实体</string>
+    <string name="tab_buttons">手环按钮</string>
+    <string name="tab_logs">日志</string>
+    <string name="channel_name">手环互联服务</string>
+    <string name="channel_desc">保持与小米运动健康的数据通道，用于手环控制 Home Assistant</string>
+    <string name="notification_title">HA 腕控伴侣运行中</string>
+    <string name="notification_text">手环通道常驻，点击打开控制面板</string>
+</resources>

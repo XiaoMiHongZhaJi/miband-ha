@@ -199,9 +199,10 @@
 </style>
 
 <script>
-import { BUTTONS, HA, SETTINGS } from '../../common/config'
-import { init as initBridge, isConnected } from '../../common/fetch-bridge'
-import { runButton, readButtonState, ping } from '../../common/ha-client'
+import { BUTTONS, SETTINGS } from '../../common/config'
+import { loadConfig } from '../../common/config-storage'
+import { init as initBridge, isConnected, onConfig } from '../../common/fetch-bridge'
+import { setBaseUrl, runButton, readButtonState, ping } from '../../common/ha-client'
 import prompt from '@system.prompt'
 import vibrator from '@system.vibrator'
 
@@ -266,7 +267,6 @@ export default {
     lastTitleTapAt: 0,
     refreshTimer: null,
     linkTimer: null,
-    tokenMissing: false,
     btns: [],
   },
 
@@ -309,12 +309,21 @@ export default {
       }
     }
     this.renderDots()
-
-    try {
-      this.tokenMissing = !HA.token || HA.token.indexOf('PASTE_YOUR') >= 0
-    } catch (e) {
-      this.tokenMissing = true
+    if (this.btns.length === 0) {
+      this.statusText = '请在手机伴侣同步按钮'
     }
+
+    // 注册手机伴侣下发配置的回调
+    try {
+      onConfig((cfg) => this.applyConfig(cfg))
+    } catch (e) {}
+
+    // 读取本地已保存的按钮配置（手机伴侣下发过才有）
+    try {
+      loadConfig((cfg) => {
+        if (cfg) this.applyConfig(cfg)
+      })
+    } catch (e) {}
 
     // 启动先显示退出提示，3.5 秒后隐藏提示并显示页面指示器
     this.hintClass = 'hint-show'
@@ -330,11 +339,6 @@ export default {
   onReady() {
     if (!ensureBridge()) {
       this.statusText = '蓝牙模块不可用'
-      return
-    }
-    if (this.tokenMissing) {
-      this.statusText = '请配置 config.js 令牌'
-      safeToast('请先配置 HA 地址和令牌')
       return
     }
     this.statusText = '连接中...'
@@ -513,10 +517,46 @@ export default {
   dot6() { this.goPage(6) },
   dot7() { this.goPage(7) },
 
+  /** 应用手机伴侣下发的配置：HA 地址 + 按钮清单 */
+  applyConfig(cfg) {
+    if (!cfg || typeof cfg !== 'object') return
+    try {
+      const ha = cfg.ha || {}
+      if (ha.baseUrl) setBaseUrl(ha.baseUrl)
+      const src = Array.isArray(cfg.buttons) ? cfg.buttons : []
+      const total = Math.min(src.length, SLOTS_PER_PAGE * MAX_PAGES)
+      const next = []
+      for (let i = 0; i < total; i += 1) {
+        const b = src[i]
+        if (!b || !b.call) continue
+        next.push({
+          label: b.label || ('按钮' + (i + 1)),
+          kind: b.kind || 'action',
+          call: b.call,
+          state: b.state,
+          on: false,
+          busy: false,
+          index: next.length,
+        })
+      }
+      this.btns = next
+      const count = Math.ceil(this.btns.length / SLOTS_PER_PAGE)
+      this.pageCount = count < 1 ? 1 : count
+      if (this.page >= this.pageCount) this.page = 0
+      this.renderPage()
+      this.statusText = '配置已同步 · 连接中...'
+      safeToast('已同步 ' + this.btns.length + ' 个按钮')
+      this.pingHA()
+      this.refreshStates()
+    } catch (e) {
+      this.statusText = '配置应用失败'
+    }
+  },
+
   checkLink() {
     try {
       isConnected((ok) => {
-        if (!ok) this.statusText = '网桥未连接 · 打开 AstroBox'
+        if (!ok) this.statusText = '需打开手机伴侣 App'
       })
     } catch (e) {}
   },
@@ -535,7 +575,6 @@ export default {
   },
 
   refreshStates() {
-    if (this.tokenMissing) return
     try {
       const self = this
       this.btns.forEach((b) => {
@@ -562,10 +601,6 @@ export default {
   tap(i) {
     // 滑动刚结束时避免误触发点击
     if (Date.now() - lastSwipeAt < 300) return
-    if (this.tokenMissing) {
-      safeToast('请先配置 HA 地址和令牌')
-      return
-    }
     const b = this.btns[this.page * SLOTS_PER_PAGE + i]
     if (!b || b.busy) return
     if (!ensureBridge()) {
