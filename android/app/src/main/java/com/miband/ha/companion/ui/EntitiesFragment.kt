@@ -120,7 +120,7 @@ class EntitiesFragment : Fragment() {
                         it.copy(haConnected = true, haMessage = "共 ${list.size} 个实体", haDetail = "", lastError = "")
                     }
                     LogStore.i("实体", "扫描完成，共 ${list.size} 个实体，其中可控 $controllable 个")
-                    (activity as? MainActivity)?.showMsg("扫描完成：共 ${list.size} 个实体，可控 $controllable 个")
+//                     (activity as? MainActivity)?.showMsg("扫描完成：共 ${list.size} 个实体，可控 $controllable 个")
                 }
                 applyFilter()
             }

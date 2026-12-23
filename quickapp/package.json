@@ -1,7 +1,7 @@
 {
   "name": "miband-ha",
   "version": "1.0.0",
-  "description": "小米手环 10 Pro 上的 Home Assistant 腕上控制器（Vela 快应用 + AstroBox FetchBridge 网桥）",
+  "description": "小米手环 10 Pro 上的 Home Assistant 腕上控制器（Vela 快应用）",
   "scripts": {
     "build": "aiot build",
     "release": "aiot release",

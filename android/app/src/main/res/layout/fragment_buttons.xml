@@ -70,7 +70,7 @@
             android:layout_gravity="center"
             android:gravity="center"
             android:padding="32dp"
-            android:text="还没有添加按钮\n先到「实体」页扫描并挑选"
+            android:text="还没有添加按钮\n先到「实体」页扫描并添加"
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?android:attr/textColorSecondary" />
     </FrameLayout>

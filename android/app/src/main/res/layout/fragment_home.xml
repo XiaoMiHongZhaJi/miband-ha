@@ -37,9 +37,9 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="2dp"
+                    android:paddingVertical="6dp"
                     android:paddingHorizontal="8dp"
+                    android:layout_marginTop="4dp"
                     android:layout_marginHorizontal="-8dp"
                     android:background="@drawable/bg_status_row"
                     android:clickable="true"
@@ -55,8 +55,7 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="2dp"
+                    android:paddingVertical="6dp"
                     android:paddingHorizontal="8dp"
                     android:layout_marginHorizontal="-8dp"
                     android:background="@drawable/bg_status_row"
@@ -73,15 +72,14 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="2dp"
+                    android:paddingVertical="6dp"
                     android:paddingHorizontal="8dp"
                     android:layout_marginHorizontal="-8dp"
                     android:background="@drawable/bg_status_row"
                     android:clickable="true"
                     android:focusable="true">
                     <View android:id="@+id/dotBandApp" android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_dot" />
-                    <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="手环「HA 腕控」已打开" android:textAppearance="?attr/textAppearanceBodyMedium" />
+                    <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="打开手环「HA 腕控」" android:textAppearance="?attr/textAppearanceBodyMedium" />
                     <TextView android:id="@+id/txtBandApp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="等待打开" android:textAppearance="?attr/textAppearanceLabelMedium" />
                 </LinearLayout>
 
@@ -91,8 +89,7 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="2dp"
+                    android:paddingVertical="6dp"
                     android:paddingHorizontal="8dp"
                     android:layout_marginHorizontal="-8dp"
                     android:background="@drawable/bg_status_row"
@@ -205,7 +202,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:icon="@drawable/ic_add"
-                    android:text="扫描并挑选 HA 实体" />
+                    android:text="扫描并添加 HA 实体" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnManageButtons"
@@ -227,7 +224,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="保活提示：系统设置中将本 App 设为「电池无限制 + 允许自启动」，并在多任务中锁定卡片。使用期间保持「小米运动健康」连接手环即可，无需 AstroBox 常驻。"
+                    android:text="保活提示：系统设置中将本 App 设为「电池无限制 + 允许自启动」，并在多任务中锁定卡片。\n使用期间保持「小米运动健康」连接手环。"
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="?android:attr/textColorSecondary" />
             </LinearLayout>

@@ -1,6 +1,5 @@
 package com.miband.ha.companion.ui
 
-import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -33,7 +32,6 @@ class HomeFragment : Fragment() {
     private var _binding: FragmentHomeBinding? = null
     private val b get() = _binding!!
     private var configBound = false
-    private var originalRefreshTint: ColorStateList? = null
     private var refreshRestoreJob: Job? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -43,7 +41,6 @@ class HomeFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        originalRefreshTint = b.btnRefreshStatus.backgroundTintList
 
         BridgeRepository.haConfig.observe(viewLifecycleOwner) { cfg ->
             if (!configBound && cfg.baseUrl.isNotBlank()) {
@@ -77,9 +74,6 @@ class HomeFragment : Fragment() {
         if (!b.btnRefreshStatus.isEnabled) return
         b.btnRefreshStatus.isEnabled = false
         b.btnRefreshStatus.text = "已刷新"
-        b.btnRefreshStatus.backgroundTintList = ColorStateList.valueOf(
-            ContextCompat.getColor(requireContext(), R.color.status_idle)
-        )
         WearableBridge.refresh()
         BridgeRepository.checkHaConnection(force = true)
         refreshRestoreJob?.cancel()
@@ -87,7 +81,6 @@ class HomeFragment : Fragment() {
             delay(3000)
             b.btnRefreshStatus.isEnabled = true
             b.btnRefreshStatus.text = "刷新状态"
-            b.btnRefreshStatus.backgroundTintList = originalRefreshTint
         }
     }
 
@@ -146,8 +139,7 @@ class HomeFragment : Fragment() {
             append("ServiceApiLevel：").append(
                 if (st == null || st.serviceApiLevel < 0) "未知" else st.serviceApiLevel.toString()
             ).append("\n\n")
-            append("说明：本 App 借「小米运动健康」的 XMS 服务中继与手环通信，")
-            append("无需 AstroBox 常驻，也不影响官方运动健康 App。\n")
+            append("说明：本 App 借「小米运动健康」的 XMS 服务中继与手环通信。\n")
             if (st?.serviceConnected != true) {
                 append("\n请确认已安装并打开「小米运动健康」、已连接手环，并授予本 App 蓝牙/附近设备权限，再点「刷新状态」。")
             }
