@@ -4,11 +4,11 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
-import com.google.android.material.snackbar.Snackbar
 import com.miband.ha.companion.R
 import com.miband.ha.companion.bridge.BridgeRepository
 import com.miband.ha.companion.bridge.FetchBridgeProtocol
@@ -26,7 +26,7 @@ class MainActivity : AppCompatActivity() {
     private val logsFragment = LogsFragment()
     private var active: Fragment = homeFragment
     private var serviceStarted = false
-    private var entitiesDirty = false
+    private var buttonsDirty = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +76,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         startBridgeOnce()
+        WearableBridge.refresh()
         BridgeRepository.checkHaConnection()
     }
 
@@ -95,23 +96,23 @@ class MainActivity : AppCompatActivity() {
         updateFab()
     }
 
-    /** 同步悬浮窗仅在选择按钮页常显、实体页有未同步改动时显示，不占其他页面底部空间。 */
+    /** 同步悬浮窗默认隐藏，仅在按钮清单有未同步改动时于实体/手环按钮页显示。 */
     private fun updateFab() {
-        binding.fabSync.isVisible = active === buttonsFragment || (active === entitiesFragment && entitiesDirty)
+        binding.fabSync.isVisible = buttonsDirty && (active === entitiesFragment || active === buttonsFragment)
     }
 
     fun markEntitiesChanged() {
-        entitiesDirty = true
+        buttonsDirty = true
         updateFab()
     }
 
     fun clearEntitiesChanged() {
-        entitiesDirty = false
+        buttonsDirty = false
         updateFab()
     }
 
-    fun showMsg(msg: String, duration: Int = Snackbar.LENGTH_LONG) {
-        Snackbar.make(binding.root, msg, duration).show()
+    fun showMsg(msg: String, duration: Int = Toast.LENGTH_LONG) {
+        Toast.makeText(this, msg, duration).show()
     }
 
     fun selectTab(itemId: Int) {
@@ -125,11 +126,11 @@ class MainActivity : AppCompatActivity() {
             !cfg.isReady -> showMsg("请先在「总览」页填写 HA 地址和令牌")
             btns.isEmpty() -> showMsg("请先到「实体」页添加按钮")
             BridgeRepository.state.value?.listenerReady != true -> {
-                showMsg("手环通道未就绪：请确认小米运动健康已连接手环，并点击「重新连接」")
+                showMsg("手环通道未就绪：请确认小米运动健康已连接手环，并重启本 App 后重试")
                 WearableBridge.reconnect()
             }
             else -> {
-                showMsg("正在向手环同步 ${btns.size} 个按钮…", Snackbar.LENGTH_SHORT)
+                showMsg("正在向手环同步 ${btns.size} 个按钮…", Toast.LENGTH_SHORT)
                 FetchBridgeProtocol.syncConfig(btns, cfg.baseUrl) { ok, msg ->
                     runOnUiThread {
                         if (ok) clearEntitiesChanged()

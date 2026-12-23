@@ -11,6 +11,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.chip.Chip
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.miband.ha.companion.R
 import com.miband.ha.companion.bridge.BridgeRepository
 import com.miband.ha.companion.data.ConfigStore
@@ -38,7 +39,10 @@ class EntitiesFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        adapter = EntityAdapter { onAddEntity(it) }
+        adapter = EntityAdapter(
+            onAdd = { onAddEntity(it) },
+            onLongClickAdded = { confirmRemove(it) },
+        )
         b.recyclerEntities.layoutManager = LinearLayoutManager(requireContext())
         b.recyclerEntities.adapter = adapter
 
@@ -132,7 +136,7 @@ class EntitiesFragment : Fragment() {
         val totalCtrl = all.count { EntityCatalog.controllable.contains(it.domain) }
         b.txtEntitySummary.text = when {
             all.isEmpty() -> "尚未扫描实体"
-            else -> "共 ${all.size} 个实体 · 可控 $totalCtrl 个 · 当前显示 ${filtered.size} 个 · 已选 ${selected.size}/48"
+            else -> "共 ${all.size} 个实体 · 可控 $totalCtrl 个 · 当前显示 ${filtered.size} 个 · 已选 ${selected.size}/48（长按已添加项可移除）"
         }
     }
 
@@ -154,7 +158,24 @@ class EntitiesFragment : Fragment() {
         BridgeRepository.saveButtons(cur)
         (activity as? MainActivity)?.markEntitiesChanged()
         LogStore.i("实体", "添加按钮：$btn.label (${btn.call.domain}.${btn.call.service} ${btn.call.serviceData})")
-        (activity as? MainActivity)?.showMsg("已添加「${btn.label}」，可到「手环按钮」页排序或同步")
+        (activity as? MainActivity)?.showMsg("已添加「${btn.label}」，可点右下角同步到手环")
+    }
+
+    private fun confirmRemove(e: com.miband.ha.companion.HaEntity) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("移除手环按钮")
+            .setMessage("确定从手环按钮清单中移除「${e.displayName}」吗？\n${e.entityId}\n\n移除后需重新同步才会生效。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("删除") { _, _ ->
+                val cur = ConfigStore.getButtons()
+                val removed = cur.firstOrNull { it.id == e.entityId } ?: return@setPositiveButton
+                cur.removeAll { it.id == e.entityId }
+                BridgeRepository.saveButtons(cur)
+                (activity as? MainActivity)?.markEntitiesChanged()
+                LogStore.i("实体", "长按移除按钮：${removed.label} (${e.entityId})")
+                (activity as? MainActivity)?.showMsg("已移除「${removed.label}」，可点右下角同步到手环")
+            }
+            .show()
     }
 
     override fun onDestroyView() {

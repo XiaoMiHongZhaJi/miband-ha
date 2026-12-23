@@ -8,7 +8,10 @@ import com.miband.ha.companion.R
 import com.miband.ha.companion.databinding.ItemEntityBinding
 import com.miband.ha.companion.ha.EntityCatalog
 
-class EntityAdapter(private val onAdd: (HaEntity) -> Unit) : RecyclerView.Adapter<EntityAdapter.VH>() {
+class EntityAdapter(
+    private val onAdd: (HaEntity) -> Unit,
+    private val onLongClickAdded: (HaEntity) -> Unit,
+) : RecyclerView.Adapter<EntityAdapter.VH>() {
     var items: List<HaEntity> = emptyList()
     var selectedIds: Set<String> = emptySet()
 
@@ -31,6 +34,12 @@ class EntityAdapter(private val onAdd: (HaEntity) -> Unit) : RecyclerView.Adapte
         b.btnAdd.text = if (added) "已添加" else "添加"
         b.btnAdd.setIconResource(if (added) R.drawable.ic_check else R.drawable.ic_add)
         b.btnAdd.setOnClickListener { onAdd(e) }
+        if (added) {
+            b.root.setOnLongClickListener { onLongClickAdded(e); true }
+        } else {
+            b.root.setOnLongClickListener(null)
+            b.root.isLongClickable = false
+        }
     }
 
     fun update(items: List<HaEntity>, selected: Set<String>) {

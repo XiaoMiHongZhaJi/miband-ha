@@ -37,6 +37,8 @@ object WearableBridge {
     private var listenerReady: Boolean = false
     @Volatile
     private var connecting: Boolean = false
+    @Volatile
+    private var pingSentAt: Long = 0L
     private var listener: OnMessageReceivedListener? = null
     private var serviceListener: OnServiceConnectionListener? = null
 
@@ -86,7 +88,20 @@ object WearableBridge {
         reconnect()
     }
 
-    /** 重新检查设备、权限与消息监听。可在 UI 手动点击「重新连接」时调用。 */
+    /** 打开 App 或点击「刷新状态」时调用，重新同步全部连接状态。 */
+    fun refresh() {
+        if (ctx == null) return
+        serviceApi?.getServiceApiLevel()?.let { task ->
+            task.addOnSuccessListener { level ->
+                BridgeRepository.update { it.copy(serviceConnected = true, serviceApiLevel = level ?: -1) }
+            }.addOnFailureListener {
+                BridgeRepository.update { it.copy(serviceConnected = false) }
+            }
+        }
+        reconnect()
+    }
+
+    /** 重新检查设备、权限与消息监听。 */
     fun reconnect() {
         executor.execute {
             val api = nodeApi ?: return@execute
@@ -115,7 +130,7 @@ object WearableBridge {
 
                 val node = nodes!!.first()
                 val id = node.id
-                val name = node.name.ifBlank { "小米手环" }
+                val name = node.name.trim().ifBlank { "小米手环" }
                 LogStore.i("XMS", "发现设备：$name ($id)")
                 BridgeRepository.update { it.copy(nodeId = id, nodeName = name, lastError = "") }
 
@@ -173,6 +188,7 @@ object WearableBridge {
         val msg = messageApi ?: return
         if (nodeId == id && listenerReady) {
             LogStore.d("XMS", "监听已存在，沿用当前通道")
+            pingBand()
             return
         }
         nodeId = id
@@ -180,6 +196,12 @@ object WearableBridge {
             listener = OnMessageReceivedListener { fromNode, bytes ->
                 val text = String(bytes, Charsets.UTF_8)
                 LogStore.d("XMS", "← 收到手环消息 (${bytes.size}B)：${text.take(180)}")
+                if (runCatching { JSONObject(text).optString("tag") }.getOrDefault("") == "ping-reply") {
+                    pingSentAt = 0L
+                    BridgeRepository.update {
+                        it.copy(bandAppOpen = true, handshake = true, lastHelloAt = System.currentTimeMillis())
+                    }
+                }
                 FetchBridgeProtocol.handle(text)
             }
         }
@@ -196,10 +218,33 @@ object WearableBridge {
         if (ok) {
             LogStore.i("XMS", "消息监听已就绪，等待手环打开「HA 腕控」")
             BridgeRepository.update { it.copy(listenerReady = true, lastError = "") }
+            pingBand()
         } else {
             val errMsg = "注册监听失败：${err?.message ?: "未知"}"
             LogStore.e("XMS", errMsg)
             BridgeRepository.update { it.copy(listenerReady = false, lastError = errMsg) }
+        }
+    }
+
+    /** 主动探测手环快应用是否在线，2.5 秒无回执则判定未打开。 */
+    private fun pingBand() {
+        if (!listenerReady) return
+        val stamp = System.currentTimeMillis()
+        pingSentAt = stamp
+        send(JSONObject().put("tag", "ping").put("t", stamp))
+        executor.execute {
+            try {
+                Thread.sleep(2500)
+            } catch (_: InterruptedException) {
+                return@execute
+            }
+            if (pingSentAt == stamp) {
+                pingSentAt = 0L
+                BridgeRepository.update {
+                    it.copy(bandAppOpen = false, handshake = false, lastHelloAt = 0L)
+                }
+                LogStore.d("XMS", "手环 ping 无回执，判定「HA 腕控」未打开")
+            }
         }
     }
 

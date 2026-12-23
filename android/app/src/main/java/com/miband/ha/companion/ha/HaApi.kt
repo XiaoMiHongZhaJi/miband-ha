@@ -67,7 +67,15 @@ object HaApi {
                 ApiResult(resp.isSuccessful, resp.code, text, if (resp.isSuccessful) "" else resp.message)
             }
         } catch (e: Exception) {
-            ApiResult(false, 0, "", e.message ?: e.javaClass.simpleName)
+            // OkHttp 的异常消息会把路径脱敏成 "/..."，这里补上完整请求地址与根因，便于排障
+            val raw = e.message ?: e.javaClass.simpleName
+            val root = generateSequence<Throwable>(e) { it.cause }.lastOrNull()
+            val extra = mutableListOf<String>()
+            if (root != null && root !== e && !root.message.isNullOrBlank() && !raw.contains(root.message!!)) {
+                extra += "根因：${root.message}"
+            }
+            extra += "请求地址：$url"
+            ApiResult(false, 0, "", "$raw（${extra.joinToString("；")}）")
         }
     }
 

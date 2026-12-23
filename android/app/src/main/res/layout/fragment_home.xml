@@ -31,19 +31,46 @@
                     android:text="连接状态"
                     android:textAppearance="?attr/textAppearanceTitleMedium" />
 
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="10dp">
+                <LinearLayout
+                    android:id="@+id/rowService"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingTop="10dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
                     <View android:id="@+id/dotService" android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_dot" />
                     <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="小米运动健康 XMS 服务" android:textAppearance="?attr/textAppearanceBodyMedium" />
                     <TextView android:id="@+id/txtService" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="未连接" android:textAppearance="?attr/textAppearanceLabelMedium" />
                 </LinearLayout>
 
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="8dp">
+                <LinearLayout
+                    android:id="@+id/rowDevice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingTop="8dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
                     <View android:id="@+id/dotDevice" android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_dot" />
                     <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="已连接手环" android:textAppearance="?attr/textAppearanceBodyMedium" />
-                    <TextView android:id="@+id/txtDevice" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="未发现" android:textAppearance="?attr/textAppearanceLabelMedium" />
+                    <TextView android:id="@+id/txtDevice" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:gravity="end" android:singleLine="true" android:text="未发现" android:textAppearance="?attr/textAppearanceLabelMedium" />
                 </LinearLayout>
 
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="8dp">
+                <LinearLayout
+                    android:id="@+id/rowBandApp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingTop="8dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
                     <View android:id="@+id/dotBandApp" android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_dot" />
                     <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="手环「HA 腕控」已打开" android:textAppearance="?attr/textAppearanceBodyMedium" />
                     <TextView android:id="@+id/txtBandApp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="等待打开" android:textAppearance="?attr/textAppearanceLabelMedium" />
@@ -62,17 +89,17 @@
                     android:focusable="true">
                     <View android:id="@+id/dotHa" android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_dot" />
                     <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="Home Assistant" android:textAppearance="?attr/textAppearanceBodyMedium" />
-                    <TextView android:id="@+id/txtHa" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="检测中…" android:textAppearance="?attr/textAppearanceLabelMedium" />
+                    <TextView android:id="@+id/txtHa" android:layout_width="wrap_content" android:layout_height="wrap_content"                     android:text="检测中…" android:textAppearance="?attr/textAppearanceLabelMedium" />
                 </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnReconnect"
+                    android:id="@+id/btnRefreshStatus"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:icon="@drawable/ic_refresh"
-                    android:text="重新连接 / 申请手环授权" />
+                    android:text="刷新状态" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

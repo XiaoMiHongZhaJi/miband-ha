@@ -57,6 +57,7 @@ object FetchBridgeProtocol {
             "hello" -> handleHello(obj)
             "fetch" -> handleFetch(obj)
             "config-ack" -> handleConfigAck(obj)
+            "ping-reply" -> LogStore.d("协议", "收到手环 ping-reply，快应用在线")
             "ping" -> {
                 LogStore.d("协议", "收到手环 ping")
                 WearableBridge.send(JSONObject().put("tag", "ping-reply").put("t", System.currentTimeMillis()))

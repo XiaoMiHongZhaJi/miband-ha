@@ -62,6 +62,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     app:singleLine="true"
+                    app:singleSelection="true"
                     app:selectionRequired="true" />
             </HorizontalScrollView>
         </LinearLayout>
@@ -92,7 +93,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:paddingHorizontal="12dp"
-                android:paddingBottom="80dp" />
+                android:paddingBottom="12dp" />
 
             <TextView
                 android:id="@+id/emptyEntities"

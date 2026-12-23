@@ -18,6 +18,7 @@
             android:layout_weight="1"
             android:layout_height="wrap_content"
             app:singleLine="true"
+            app:singleSelection="true"
             app:selectionRequired="true" />
 
         <com.google.android.material.button.MaterialButton

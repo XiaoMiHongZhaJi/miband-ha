@@ -1,10 +1,13 @@
 package com.miband.ha.companion.ui
 
+import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -18,13 +21,20 @@ import com.miband.ha.companion.data.ConfigStore
 import com.miband.ha.companion.databinding.FragmentHomeBinding
 import com.miband.ha.companion.ha.HaApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class HomeFragment : Fragment() {
     private var _binding: FragmentHomeBinding? = null
     private val b get() = _binding!!
     private var configBound = false
+    private var originalRefreshTint: ColorStateList? = null
+    private var refreshRestoreJob: Job? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentHomeBinding.inflate(inflater, container, false)
@@ -33,6 +43,7 @@ class HomeFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        originalRefreshTint = b.btnRefreshStatus.backgroundTintList
 
         BridgeRepository.haConfig.observe(viewLifecycleOwner) { cfg ->
             if (!configBound && cfg.baseUrl.isNotBlank()) {
@@ -48,10 +59,10 @@ class HomeFragment : Fragment() {
         }
 
         b.btnTestHa.setOnClickListener { testAndSave() }
-        b.btnReconnect.setOnClickListener {
-            (activity as? MainActivity)?.showMsg("正在重新连接手环并检查授权…")
-            WearableBridge.reconnect()
-        }
+        b.btnRefreshStatus.setOnClickListener { refreshAll() }
+        b.rowService.setOnClickListener { showServiceDetail() }
+        b.rowDevice.setOnClickListener { showDeviceDetail() }
+        b.rowBandApp.setOnClickListener { showBandAppDetail() }
         b.rowHa.setOnClickListener { showHaDetail() }
         b.btnGoEntities.setOnClickListener {
             (activity as? MainActivity)?.selectTab(R.id.nav_entities)
@@ -61,12 +72,31 @@ class HomeFragment : Fragment() {
         }
     }
 
+    /** 点击后按钮变灰显示「已刷新」，3 秒后恢复，防止短时间重复点击。 */
+    private fun refreshAll() {
+        if (!b.btnRefreshStatus.isEnabled) return
+        b.btnRefreshStatus.isEnabled = false
+        b.btnRefreshStatus.text = "已刷新"
+        b.btnRefreshStatus.backgroundTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(requireContext(), R.color.status_idle)
+        )
+        WearableBridge.refresh()
+        BridgeRepository.checkHaConnection(force = true)
+        refreshRestoreJob?.cancel()
+        refreshRestoreJob = viewLifecycleOwner.lifecycleScope.launch {
+            delay(3000)
+            b.btnRefreshStatus.isEnabled = true
+            b.btnRefreshStatus.text = "刷新状态"
+            b.btnRefreshStatus.backgroundTintList = originalRefreshTint
+        }
+    }
+
     private fun renderState(st: BridgeState) {
         setDot(b.dotService, st.serviceConnected)
         b.txtService.text = if (st.serviceConnected) "已连接" else "未连接"
 
         setDot(b.dotDevice, st.nodeId.isNotBlank())
-        b.txtDevice.text = st.nodeName.ifBlank { "未发现" }
+        b.txtDevice.text = st.nodeName.trim().ifBlank { "未发现" }
 
         setDot(b.dotBandApp, st.bandAppOpen, st.listenerReady)
         b.txtBandApp.text = when {
@@ -90,6 +120,73 @@ class HomeFragment : Fragment() {
         (v.background as? GradientDrawable)?.setColor(ContextCompat.getColor(requireContext(), color))
     }
 
+    private fun showDetail(title: String, content: String) {
+        val tv = TextView(requireContext()).apply {
+            text = content
+            setTextAppearance(requireContext(), com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
+        }
+        val scroll = ScrollView(requireContext()).apply { addView(tv) }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(title)
+            .setView(scroll)
+            .setPositiveButton("知道了", null)
+            .show()
+    }
+
+    private fun showServiceDetail() {
+        val st = BridgeRepository.state.value
+        val content = buildString {
+            append("状态：").append(if (st?.serviceConnected == true) "已连接" else "未连接").append('\n')
+            append("ServiceApiLevel：").append(
+                if (st == null || st.serviceApiLevel < 0) "未知" else st.serviceApiLevel.toString()
+            ).append("\n\n")
+            append("说明：本 App 借「小米运动健康」的 XMS 服务中继与手环通信，")
+            append("无需 AstroBox 常驻，也不影响官方运动健康 App。\n")
+            if (st?.serviceConnected != true) {
+                append("\n请确认已安装并打开「小米运动健康」、已连接手环，并授予本 App 蓝牙/附近设备权限，再点「刷新状态」。")
+            }
+        }
+        showDetail("小米运动健康 XMS 服务详情", content)
+    }
+
+    private fun showDeviceDetail() {
+        val st = BridgeRepository.state.value
+        val content = buildString {
+            append("状态：").append(if (st?.nodeId.isNullOrBlank()) "未发现手环" else "已连接").append('\n')
+            append("手环名称：").append(st?.nodeName?.trim().orEmpty().ifBlank { "未知" }).append('\n')
+            append("Node ID：").append(st?.nodeId?.ifBlank { "无" } ?: "无").append('\n')
+            append("互联授权：").append(if (st?.authorized == true) "已授权" else "未授权").append('\n')
+            append("消息监听：").append(if (st?.listenerReady == true) "已就绪" else "未就绪").append('\n')
+            append("快应用安装：").append(if (st?.bandAppInstalled == true) "已安装" else "未检测到").append('\n')
+            if (!st?.lastError.isNullOrBlank()) {
+                append("\n最近异常：").append(st?.lastError)
+            }
+            append("\n\n提示：首次连接需在手环上点「允许」授权；若长期无响应，点「刷新状态」重新检测。")
+        }
+        showDetail("已连接手环详情", content)
+    }
+
+    private fun showBandAppDetail() {
+        val st = BridgeRepository.state.value
+        val helloAt = st?.lastHelloAt ?: 0L
+        val lastHello = if (helloAt == 0L) "无" else
+            SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(helloAt))
+        val content = buildString {
+            append("状态：").append(when {
+                st?.bandAppOpen == true -> "已打开，通道就绪"
+                st?.bandAppInstalled == false -> "未安装快应用"
+                st?.listenerReady == true -> "等待打开"
+                else -> "通道未就绪"
+            }).append('\n')
+            append("快应用安装：").append(if (st?.bandAppInstalled == true) "已安装" else "未检测到").append('\n')
+            append("握手：").append(if (st?.handshake == true) "已完成" else "未完成").append('\n')
+            append("最近心跳：").append(lastHello).append('\n')
+            append("已选按钮：").append(st?.buttonCount ?: 0).append(" 个\n")
+            append("\n请在手环上打开「HA 腕控」；手机端会自动下发按钮配置。")
+        }
+        showDetail("手环「HA 腕控」详情", content)
+    }
+
     private fun showHaDetail() {
         val cfg = ConfigStore.getHaConfig()
         val st = BridgeRepository.state.value
@@ -99,16 +196,12 @@ class HomeFragment : Fragment() {
             if (!st?.haDetail.isNullOrBlank()) {
                 append("\n原因：").append(st?.haDetail)
             } else if (st?.haConnected != true) {
-                append("\n请点击下方「测试连接并保存」，并检查 HA 地址、长期令牌与局域网连通性")
+                append("\n请填写 HA 地址与长期访问令牌，再点「测试连接并保存」")
             } else {
                 append("\n点击「测试连接并保存」可重新检测")
             }
         }
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(if (st?.haConnected == true) "Home Assistant 已连接" else "Home Assistant 连接详情")
-            .setMessage(detail)
-            .setPositiveButton("知道了", null)
-            .show()
+        showDetail(if (st?.haConnected == true) "Home Assistant 已连接" else "Home Assistant 连接详情", detail)
     }
 
     private fun testAndSave() {
@@ -148,6 +241,8 @@ class HomeFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        refreshRestoreJob?.cancel()
+        refreshRestoreJob = null
         super.onDestroyView()
         _binding = null
     }
