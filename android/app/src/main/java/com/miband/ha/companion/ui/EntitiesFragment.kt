@@ -31,6 +31,7 @@ class EntitiesFragment : Fragment() {
     private var category: EntityCatalog.Category = EntityCatalog.Category.ALL
     private var keyword: String = ""
     private var scanning = false
+    private var autoLoaded = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentEntitiesBinding.inflate(inflater, container, false)
@@ -61,6 +62,13 @@ class EntitiesFragment : Fragment() {
         BridgeRepository.buttons.observe(viewLifecycleOwner) {
             applyFilter()
         }
+        // 首次进入实体页且 HA 已连通时自动加载实体列表
+        BridgeRepository.state.observe(viewLifecycleOwner) { st ->
+            if (!autoLoaded && st.haConnected && all.isEmpty() && ConfigStore.getHaConfig().isReady) {
+                autoLoaded = true
+                scan()
+            }
+        }
         applyFilter()
     }
 
@@ -90,6 +98,7 @@ class EntitiesFragment : Fragment() {
             return
         }
         if (scanning) return
+        autoLoaded = true
         scanning = true
         b.swipeRefresh.isRefreshing = true
         b.btnScan.isEnabled = false

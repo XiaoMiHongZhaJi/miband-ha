@@ -38,7 +38,10 @@
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
                     android:paddingTop="10dp"
-                    android:background="?attr/selectableItemBackground"
+                    android:paddingBottom="2dp"
+                    android:paddingHorizontal="8dp"
+                    android:layout_marginHorizontal="-8dp"
+                    android:background="@drawable/bg_status_row"
                     android:clickable="true"
                     android:focusable="true">
                     <View android:id="@+id/dotService" android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_dot" />
@@ -53,7 +56,10 @@
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
                     android:paddingTop="8dp"
-                    android:background="?attr/selectableItemBackground"
+                    android:paddingBottom="2dp"
+                    android:paddingHorizontal="8dp"
+                    android:layout_marginHorizontal="-8dp"
+                    android:background="@drawable/bg_status_row"
                     android:clickable="true"
                     android:focusable="true">
                     <View android:id="@+id/dotDevice" android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_dot" />
@@ -68,7 +74,10 @@
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
                     android:paddingTop="8dp"
-                    android:background="?attr/selectableItemBackground"
+                    android:paddingBottom="2dp"
+                    android:paddingHorizontal="8dp"
+                    android:layout_marginHorizontal="-8dp"
+                    android:background="@drawable/bg_status_row"
                     android:clickable="true"
                     android:focusable="true">
                     <View android:id="@+id/dotBandApp" android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_dot" />
@@ -84,12 +93,14 @@
                     android:gravity="center_vertical"
                     android:paddingTop="8dp"
                     android:paddingBottom="2dp"
-                    android:background="?attr/selectableItemBackground"
+                    android:paddingHorizontal="8dp"
+                    android:layout_marginHorizontal="-8dp"
+                    android:background="@drawable/bg_status_row"
                     android:clickable="true"
                     android:focusable="true">
                     <View android:id="@+id/dotHa" android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_dot" />
                     <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="Home Assistant" android:textAppearance="?attr/textAppearanceBodyMedium" />
-                    <TextView android:id="@+id/txtHa" android:layout_width="wrap_content" android:layout_height="wrap_content"                     android:text="检测中…" android:textAppearance="?attr/textAppearanceLabelMedium" />
+                    <TextView android:id="@+id/txtHa" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="检测中…" android:textAppearance="?attr/textAppearanceLabelMedium" />
                 </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton

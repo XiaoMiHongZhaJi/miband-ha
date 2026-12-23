@@ -121,9 +121,15 @@ class HomeFragment : Fragment() {
     }
 
     private fun showDetail(title: String, content: String) {
+        val density = resources.displayMetrics.density
+        val padH = (24 * density).toInt()
+        val padV = (10 * density).toInt()
         val tv = TextView(requireContext()).apply {
-            text = content
+            // OkHttp 的 EOF 异常消息里含字面量 "\n"，转成真正的换行
+            text = content.replace("\\n", "\n")
             setTextAppearance(requireContext(), com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
+            setPadding(padH, padV, padH, padV)
+            setTextIsSelectable(true)
         }
         val scroll = ScrollView(requireContext()).apply { addView(tv) }
         MaterialAlertDialogBuilder(requireContext())

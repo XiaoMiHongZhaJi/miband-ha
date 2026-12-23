@@ -3,4 +3,5 @@
     <color name="icon_action">#94A3B8</color>
     <color name="status_bar">#14161C</color>
     <color name="nav_bar">#14161C</color>
+    <color name="status_row_ripple">#24FFFFFF</color>
 </resources>

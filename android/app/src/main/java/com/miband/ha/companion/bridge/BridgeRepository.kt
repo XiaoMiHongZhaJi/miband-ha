@@ -54,7 +54,8 @@ object BridgeRepository {
         haCheckJob?.cancel()
         update { it.copy(haMessage = "检测中…", haDetail = "") }
         haCheckJob = scope.launch {
-            val res = HaApi.ping(cfg)
+            val res = runCatching { HaApi.ping(cfg) }
+                .getOrElse { com.miband.ha.companion.ha.HaApi.PingResult(false, error = it.message ?: "检测异常") }
             withContext(Dispatchers.Main) {
                 if (res.ok) {
                     update {

@@ -20,4 +20,5 @@
     <color name="icon_action">#64748B</color>
     <color name="status_bar">#F7F8FC</color>
     <color name="nav_bar">#F3F4F8</color>
+    <color name="status_row_ripple">#1F2563EB</color>
 </resources>

@@ -25,12 +25,16 @@ object HaApi {
         val error: String = "",
     )
 
+    /** 短超时 + 单次调用上限，避免局域网不稳定时一直卡在「检测中…」。 */
     private val client = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
-        .writeTimeout(12, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
+        .connectTimeout(2, TimeUnit.SECONDS)
+        .readTimeout(3, TimeUnit.SECONDS)
+        .writeTimeout(3, TimeUnit.SECONDS)
+        .callTimeout(6, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
         .build()
+
+    private fun clean(msg: String): String = msg.replace("\\n", "\n").trim()
 
     fun request(
         baseUrl: String,
@@ -64,58 +68,72 @@ object HaApi {
         return try {
             client.newCall(builder.build()).execute().use { resp ->
                 val text = resp.body?.string() ?: ""
-                ApiResult(resp.isSuccessful, resp.code, text, if (resp.isSuccessful) "" else resp.message)
+                ApiResult(resp.isSuccessful, resp.code, text, if (resp.isSuccessful) "" else clean(resp.message))
             }
         } catch (e: Exception) {
             // OkHttp 的异常消息会把路径脱敏成 "/..."，这里补上完整请求地址与根因，便于排障
-            val raw = e.message ?: e.javaClass.simpleName
+            val raw = clean(e.message ?: e.javaClass.simpleName)
             val root = generateSequence<Throwable>(e) { it.cause }.lastOrNull()
             val extra = mutableListOf<String>()
             if (root != null && root !== e && !root.message.isNullOrBlank() && !raw.contains(root.message!!)) {
-                extra += "根因：${root.message}"
+                extra += "根因：${clean(root.message!!)}"
             }
             extra += "请求地址：$url"
             ApiResult(false, 0, "", "$raw（${extra.joinToString("；")}）")
         }
     }
 
+    /** 最多尝试 3 次，每次 6 秒上限，返回第一次成功结果或最后一次失败原因。 */
     fun ping(cfg: HaConfig): PingResult {
         if (cfg.baseUrl.isBlank()) return PingResult(false, error = "请先填写 HA 地址")
         if (cfg.token.isBlank()) return PingResult(false, error = "请先填写长期访问令牌")
 
-        val r = request(cfg.baseUrl, cfg.token, "/api/")
-        if (!r.ok) {
-            val hint = if (r.status == 401) "令牌无效或已过期" else r.error.ifBlank { "HTTP ${r.status}" }
-            return PingResult(false, error = hint)
+        var lastError = "连接超时"
+        for (attempt in 1..3) {
+            val r = request(cfg.baseUrl, cfg.token, "/api/")
+            if (!r.ok) {
+                lastError = if (r.status == 401) "令牌无效或已过期" else r.error.ifBlank { "HTTP ${r.status}" }
+            } else {
+                val msg = runCatching { JSONObject(r.body).optString("message") }.getOrDefault("")
+                if (!msg.contains("API running", ignoreCase = true)) {
+                    lastError = "响应不是 Home Assistant API"
+                } else {
+                    val states = fetchStatesOrNull(cfg)
+                    if (states != null) {
+                        return PingResult(true, entityCount = states.size)
+                    }
+                    lastError = "已连通 HA，但读取实体列表失败"
+                }
+            }
+            if (attempt < 3) Thread.sleep(250L)
         }
-        val msg = runCatching { JSONObject(r.body).optString("message") }.getOrDefault("")
-        if (!msg.contains("API running", ignoreCase = true)) {
-            return PingResult(false, error = "响应不是 Home Assistant API")
-        }
-        val states = fetchStates(cfg)
-        return PingResult(true, version = "", entityCount = states.size)
+        return PingResult(false, error = "$lastError（已重试 3 次）")
     }
 
-    fun fetchStates(cfg: HaConfig): List<HaEntity> {
+    private fun fetchStatesOrNull(cfg: HaConfig): List<HaEntity>? {
         val r = request(cfg.baseUrl, cfg.token, "/api/states")
-        if (!r.ok) return emptyList()
-        val arr = JSONArray(r.body)
-        val out = mutableListOf<HaEntity>()
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val entityId = o.optString("entity_id", "")
-            if (entityId.isBlank()) continue
-            val attrs = o.optJSONObject("attributes")
-            out.add(
-                HaEntity(
-                    entityId = entityId,
-                    state = o.optString("state", ""),
-                    friendlyName = attrs?.optString("friendly_name", "") ?: "",
-                    domain = entityId.substringBefore('.'),
-                    icon = attrs?.optString("icon", "") ?: "",
+        if (!r.ok) return null
+        return runCatching {
+            val arr = JSONArray(r.body)
+            val out = mutableListOf<HaEntity>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val entityId = o.optString("entity_id", "")
+                if (entityId.isBlank()) continue
+                val attrs = o.optJSONObject("attributes")
+                out.add(
+                    HaEntity(
+                        entityId = entityId,
+                        state = o.optString("state", ""),
+                        friendlyName = attrs?.optString("friendly_name", "") ?: "",
+                        domain = entityId.substringBefore('.'),
+                        icon = attrs?.optString("icon", "") ?: "",
+                    )
                 )
-            )
-        }
-        return out
+            }
+            out
+        }.getOrNull()
     }
+
+    fun fetchStates(cfg: HaConfig): List<HaEntity> = fetchStatesOrNull(cfg) ?: emptyList()
 }
