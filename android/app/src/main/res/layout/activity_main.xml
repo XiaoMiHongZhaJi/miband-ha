@@ -37,6 +37,7 @@
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="84dp"
+        android:visibility="gone"
         android:icon="@drawable/ic_sync"
         android:text="同步到手环"
         app:icon="@drawable/ic_sync" />

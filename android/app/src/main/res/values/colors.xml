@@ -17,4 +17,7 @@
     <color name="log_info">#2563EB</color>
     <color name="log_warn">#D97706</color>
     <color name="log_error">#DC2626</color>
+    <color name="icon_action">#64748B</color>
+    <color name="status_bar">#F7F8FC</color>
+    <color name="nav_bar">#F3F4F8</color>
 </resources>

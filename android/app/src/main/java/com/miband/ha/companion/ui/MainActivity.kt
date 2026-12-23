@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import com.google.android.material.snackbar.Snackbar
 import com.miband.ha.companion.R
@@ -25,6 +26,7 @@ class MainActivity : AppCompatActivity() {
     private val logsFragment = LogsFragment()
     private var active: Fragment = homeFragment
     private var serviceStarted = false
+    private var entitiesDirty = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +68,7 @@ class MainActivity : AppCompatActivity() {
             supportActionBar?.subtitle = subtitle
         }
 
+        updateFab()
         ensurePermissions()
         startBridgeOnce()
     }
@@ -73,6 +76,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         startBridgeOnce()
+        BridgeRepository.checkHaConnection()
     }
 
     private fun startBridgeOnce() {
@@ -88,6 +92,22 @@ class MainActivity : AppCompatActivity() {
             .show(target)
             .commitAllowingStateLoss()
         active = target
+        updateFab()
+    }
+
+    /** 同步悬浮窗仅在选择按钮页常显、实体页有未同步改动时显示，不占其他页面底部空间。 */
+    private fun updateFab() {
+        binding.fabSync.isVisible = active === buttonsFragment || (active === entitiesFragment && entitiesDirty)
+    }
+
+    fun markEntitiesChanged() {
+        entitiesDirty = true
+        updateFab()
+    }
+
+    fun clearEntitiesChanged() {
+        entitiesDirty = false
+        updateFab()
     }
 
     fun showMsg(msg: String, duration: Int = Snackbar.LENGTH_LONG) {
@@ -111,7 +131,10 @@ class MainActivity : AppCompatActivity() {
             else -> {
                 showMsg("正在向手环同步 ${btns.size} 个按钮…", Snackbar.LENGTH_SHORT)
                 FetchBridgeProtocol.syncConfig(btns, cfg.baseUrl) { ok, msg ->
-                    runOnUiThread { showMsg(msg) }
+                    runOnUiThread {
+                        if (ok) clearEntitiesChanged()
+                        showMsg(msg)
+                    }
                 }
             }
         }

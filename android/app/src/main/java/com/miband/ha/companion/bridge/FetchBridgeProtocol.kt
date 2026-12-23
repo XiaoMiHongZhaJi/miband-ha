@@ -1,17 +1,16 @@
 package com.miband.ha.companion.bridge
 
 import com.miband.ha.companion.BandButton
-import com.miband.ha.companion.HaConfig
 import com.miband.ha.companion.data.ConfigStore
 import com.miband.ha.companion.data.LogStore
 import com.miband.ha.companion.ha.HaApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
  * 手环快应用与手机伴侣之间的消息协议。
@@ -27,15 +26,25 @@ import java.util.concurrent.TimeUnit
  *   手环 -> {"tag":"fetch","id":"...","url":"...","options":{...}}
  *   手机 -> {"tag":"fetch","id":"...","resp":{ok,status,statusText,body,bodyEncoding}}
  *   手机 -> {"tag":"config-begin" / "config-part" / "config-end"}  分片下发按钮清单
- *   手环 -> {"tag":"config-ack","ok":true,"count":N}
+ *   手环 -> {"tag":"config-ack","id","ok":true,"count":N} 或 {"ok":false,"missing":[...]}
  */
 object FetchBridgeProtocol {
-    private const val CHUNK_CHARS = 140
+    /** 单个分片 data 的 UTF-8 字节上限，连同消息包装控制在 256B 以内，避免 XMS 丢包。 */
+    private const val MAX_PART_BYTES = 180
     private val scope = CoroutineScope(Dispatchers.IO + Job())
 
-    private var pendingConfig: JSONObject? = null
+    private data class PendingSync(
+        val id: String,
+        val chunks: List<String>,
+        val len: Int,
+        val callback: ((Boolean, String) -> Unit)?,
+        var retries: Int = 0,
+        var began: Boolean = false,
+    )
+
+    private var pending: PendingSync? = null
     private var configJob: Job? = null
-    private var syncCallback: ((Boolean, String) -> Unit)? = null
+    private var lastAutoPushAt = 0L
 
     fun handle(text: String) {
         val obj = runCatching { JSONObject(text) }.getOrNull() ?: run {
@@ -82,12 +91,15 @@ object FetchBridgeProtocol {
     }
 
     private fun autoPushConfigIfNeeded() {
+        val now = System.currentTimeMillis()
+        if (pending != null || now - lastAutoPushAt < 3000) return
         val buttons = ConfigStore.getButtons()
         val cfg = ConfigStore.getHaConfig()
         if (buttons.isEmpty() && cfg.baseUrl.isBlank()) {
             LogStore.i("同步", "手环已上线，但手机端暂无配置，跳过自动下发")
             return
         }
+        lastAutoPushAt = now
         LogStore.i("同步", "手环已上线，自动下发 ${buttons.size} 个按钮配置")
         syncConfig(buttons, cfg.baseUrl)
     }
@@ -145,20 +157,37 @@ object FetchBridgeProtocol {
         }
     }
 
-    /** 下发按钮与 HA 地址到手环（分片传输，避免蓝牙单包长度限制）。 */
-    fun syncConfig(
-        buttons: List<BandButton>,
-        baseUrl: String,
-        callback: ((Boolean, String) -> Unit)? = null,
-    ) {
-        configJob?.cancel()
-        val id = "cfg_" + System.currentTimeMillis().toString(36)
+    /** 按 UTF-8 字节切分，避免中文按钮名让单个分片超过 XMS 消息长度限制。 */
+    private fun splitByUtf8(text: String, maxBytes: Int): List<String> {
+        val out = mutableListOf<String>()
+        val sb = StringBuilder()
+        var bytes = 0
+        text.codePoints().forEach { cp ->
+            val sz = when {
+                cp < 0x80 -> 1
+                cp < 0x800 -> 2
+                cp < 0x10000 -> 3
+                else -> 4
+            }
+            if (bytes + sz > maxBytes && sb.isNotEmpty()) {
+                out.add(sb.toString())
+                sb.setLength(0)
+                bytes = 0
+            }
+            sb.append(String(Character.toChars(cp)))
+            bytes += sz
+        }
+        if (sb.isNotEmpty()) out.add(sb.toString())
+        return out
+    }
+
+    private fun buildConfigJson(buttons: List<BandButton>, baseUrl: String): String {
         val arr = JSONArray()
         for (b in buttons) {
             val o = JSONObject()
-            o.put("id", b.id)
-            o.put("label", b.label)
-            o.put("kind", b.kind)
+                .put("id", b.id)
+                .put("label", b.label)
+                .put("kind", b.kind)
             val call = JSONObject()
                 .put("domain", b.call.domain)
                 .put("service", b.call.service)
@@ -174,65 +203,107 @@ object FetchBridgeProtocol {
             }
             arr.put(o)
         }
-        val payload = JSONObject()
+        return JSONObject()
             .put("ha", JSONObject().put("baseUrl", baseUrl.trim().trimEnd('/')))
             .put("buttons", arr)
-        val json = payload.toString()
-        pendingConfig = payload
-        syncCallback = callback
-        val total = (json.length + CHUNK_CHARS - 1) / CHUNK_CHARS
-        LogStore.i("同步", "开始下发配置 id=$id，${buttons.size} 个按钮，共 $total 片（${json.length} 字符）")
+            .toString()
+    }
 
-        configJob = scope.launch {
-            val begin = JSONObject().put("tag", "config-begin").put("id", id).put("total", total)
-            if (!WearableBridge.send(begin)) {
+    /** 下发按钮与 HA 地址到手环（按字节分片、逐片确认，缺失分片可重传）。 */
+    fun syncConfig(
+        buttons: List<BandButton>,
+        baseUrl: String,
+        callback: ((Boolean, String) -> Unit)? = null,
+    ) {
+        configJob?.cancel()
+        val id = "cfg_" + System.currentTimeMillis().toString(36)
+        val json = buildConfigJson(buttons, baseUrl)
+        val chunks = splitByUtf8(json, MAX_PART_BYTES)
+        val p = PendingSync(id, chunks, json.length, callback)
+        pending = p
+        LogStore.i(
+            "同步",
+            "开始下发配置 id=$id，${buttons.size} 个按钮，共 ${chunks.size} 片（${json.length} 字符 / ${json.toByteArray(Charsets.UTF_8).size}B）"
+        )
+        configJob = scope.launch { sendParts(p, p.chunks.indices.toList()) }
+    }
+
+    private suspend fun sendParts(p: PendingSync, indexes: List<Int>) {
+        if (!p.began) {
+            val begin = JSONObject()
+                .put("tag", "config-begin")
+                .put("id", p.id)
+                .put("total", p.chunks.size)
+                .put("len", p.len)
+            if (!WearableBridge.sendSync(begin)) {
                 finishConfig(false, "手环通道未连接")
-                return@launch
+                return
             }
-            for (i in 0 until total) {
-                val start = i * CHUNK_CHARS
-                val end = minOf(start + CHUNK_CHARS, json.length)
-                val part = JSONObject()
-                    .put("tag", "config-part")
-                    .put("id", id)
-                    .put("index", i)
-                    .put("data", json.substring(start, end))
-                if (!WearableBridge.send(part)) {
-                    finishConfig(false, "第 ${i + 1}/$total 片发送失败")
-                    return@launch
-                }
-                kotlinx.coroutines.delay(70)
+            p.began = true
+        }
+        for (idx in indexes) {
+            val part = JSONObject()
+                .put("tag", "config-part")
+                .put("id", p.id)
+                .put("index", idx)
+                .put("data", p.chunks[idx])
+            if (!WearableBridge.sendSync(part)) {
+                finishConfig(false, "第 ${idx + 1}/${p.chunks.size} 片发送失败，请保持手环屏幕点亮")
+                return
             }
-            val end = JSONObject().put("tag", "config-end").put("id", id).put("count", total)
-            WearableBridge.send(end)
-            ConfigStore.setLastSyncAt(System.currentTimeMillis())
-            BridgeRepository.update { it.copy(lastSyncAt = System.currentTimeMillis()) }
-            LogStore.i("同步", "配置分片已全部发出，等待手环确认（8 秒内）")
-            kotlinx.coroutines.delay(8000)
-            if (pendingConfig != null) {
-                finishConfig(false, "手环未回执，请确认手环上「HA 腕控」处于打开状态")
-            }
+            delay(90)
+        }
+        val end = JSONObject()
+            .put("tag", "config-end")
+            .put("id", p.id)
+            .put("count", p.chunks.size)
+            .put("len", p.len)
+        if (!WearableBridge.sendSync(end)) {
+            finishConfig(false, "配置结束帧发送失败")
+            return
+        }
+        LogStore.i("同步", "配置分片已全部发出，等待手环确认（8 秒内）")
+        delay(8000)
+        if (pending === p) {
+            finishConfig(false, "手环未回执，请确认手环上「HA 腕控」处于打开状态")
         }
     }
 
     private fun handleConfigAck(obj: JSONObject) {
+        val p = pending ?: return
         val ok = obj.optBoolean("ok", false)
-        val count = obj.optInt("count", 0)
         if (ok) {
+            val count = obj.optInt("count", 0)
+            ConfigStore.setLastSyncAt(System.currentTimeMillis())
+            BridgeRepository.update { it.copy(lastSyncAt = System.currentTimeMillis()) }
             LogStore.i("同步", "手环已确认写入 $count 个按钮")
             finishConfig(true, "已同步 $count 个按钮到手环")
-        } else {
-            LogStore.e("同步", "手环写入配置失败：${obj.optString("err", "未知原因")}")
-            finishConfig(false, obj.optString("err", "手环写入失败"))
+            return
         }
+        val missingArr = obj.optJSONArray("missing")
+        if (missingArr != null && missingArr.length() > 0 && p.retries < 2) {
+            val missing = (0 until missingArr.length())
+                .map { missingArr.optInt(it) }
+                .filter { it in p.chunks.indices }
+                .distinct()
+            if (missing.isNotEmpty()) {
+                p.retries++
+                LogStore.w("同步", "手环报告缺失 ${missing.size} 个分片，正在重传（第 ${p.retries} 次）：$missing")
+                configJob?.cancel()
+                configJob = scope.launch { sendParts(p, missing) }
+                return
+            }
+        }
+        val err = obj.optString("err", "未知原因")
+        LogStore.e("同步", "手环写入配置失败：$err")
+        finishConfig(false, "手环写入失败：$err")
     }
 
     private fun finishConfig(ok: Boolean, message: String) {
-        pendingConfig = null
+        val cb = pending?.callback
+        pending = null
         configJob?.cancel()
         configJob = null
-        val cb = syncCallback
-        syncCallback = null
         if (ok) LogStore.i("同步", message) else LogStore.w("同步", message)
         cb?.invoke(ok, message)
     }

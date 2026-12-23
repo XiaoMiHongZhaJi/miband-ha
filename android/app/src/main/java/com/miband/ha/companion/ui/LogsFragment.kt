@@ -17,7 +17,7 @@ class LogsFragment : Fragment() {
     private var _binding: FragmentLogsBinding? = null
     private val b get() = _binding!!
     private lateinit var adapter: LogAdapter
-    private var level: String = "全部"
+    private var level: String = "I"
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentLogsBinding.inflate(inflater, container, false)
@@ -30,11 +30,12 @@ class LogsFragment : Fragment() {
         b.recyclerLogs.layoutManager = LinearLayoutManager(requireContext())
         b.recyclerLogs.adapter = adapter
 
-        listOf("全部", "D", "I", "W", "E").forEachIndexed { idx, lv ->
+        val levels = listOf("D", "I", "W", "E")
+        levels.forEachIndexed { idx, lv ->
             val chip = Chip(requireContext()).apply {
                 text = lv
                 isCheckable = true
-                isChecked = idx == 0
+                isChecked = lv == level
                 id = View.generateViewId()
             }
             b.chipLevels.addView(chip)
@@ -42,7 +43,7 @@ class LogsFragment : Fragment() {
         b.chipLevels.setOnCheckedChangeListener { group, checkedId ->
             val idx = (0 until group.childCount).indexOfFirst { group.getChildAt(it).id == checkedId }
             if (idx >= 0) {
-                level = listOf("全部", "D", "I", "W", "E")[idx]
+                level = levels[idx]
                 refresh(LogStore.snapshot())
             }
         }
@@ -61,9 +62,19 @@ class LogsFragment : Fragment() {
         refresh(LogStore.snapshot())
     }
 
+    /** D 表示全部日志，I 表示 INFO 及以上，以此类推。 */
+    private fun rank(lv: String): Int = when (lv) {
+        "D" -> 1
+        "I" -> 2
+        "W" -> 3
+        "E" -> 4
+        else -> 0
+    }
+
     private fun refresh(list: List<com.miband.ha.companion.LogEntry>) {
+        val threshold = rank(level)
         val filtered = list
-            .filter { level == "全部" || it.level == level }
+            .filter { rank(it.level) >= threshold }
             .asReversed()
         adapter.submit(filtered)
     }

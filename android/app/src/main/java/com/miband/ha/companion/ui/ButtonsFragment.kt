@@ -14,6 +14,7 @@ import com.miband.ha.companion.bridge.BridgeRepository
 import com.miband.ha.companion.data.ConfigStore
 import com.miband.ha.companion.data.LogStore
 import com.miband.ha.companion.databinding.FragmentButtonsBinding
+import com.miband.ha.companion.ha.EntityCatalog
 
 class ButtonsFragment : Fragment() {
     private var _binding: FragmentButtonsBinding? = null
@@ -44,6 +45,7 @@ class ButtonsFragment : Fragment() {
                 .setNegativeButton("取消", null)
                 .setPositiveButton("清空") { _, _ ->
                     BridgeRepository.saveButtons(emptyList())
+                    (activity as? MainActivity)?.markEntitiesChanged()
                     LogStore.i("按钮", "已清空手环按钮清单")
                     (activity as? MainActivity)?.showMsg("已清空，记得重新同步到手环")
                 }
@@ -64,6 +66,7 @@ class ButtonsFragment : Fragment() {
 
     private fun save(list: MutableList<com.miband.ha.companion.BandButton>) {
         BridgeRepository.saveButtons(list)
+        (activity as? MainActivity)?.markEntitiesChanged()
     }
 
     private fun moveUp(pos: Int) {
@@ -98,9 +101,26 @@ class ButtonsFragment : Fragment() {
             setPadding(48, 12, 48, 4)
             addView(edit)
         }
+        val info = buildString {
+            append("按钮 ID：").append(item.id).append('\n')
+            append("实体类型：").append(EntityCatalog.domainLabel(item.call.domain))
+                .append("（").append(item.call.domain).append("）\n")
+            append("交互方式：").append(
+                if (item.kind == "toggle") "开关切换（读状态并按开/关切换）" else "单次动作（触发即执行）"
+            ).append('\n')
+            append("服务调用：").append(item.call.domain).append('.').append(item.call.service)
+            if (item.call.serviceData.isNotEmpty()) {
+                append(' ').append(item.call.serviceData.entries.joinToString { "${it.key}=${it.value}" })
+            }
+            item.state?.let { st ->
+                append("\n状态同步：").append(st.entityId)
+                    .append("（开=${st.onValue}，关=${st.offValue}）")
+            }
+            append("\n\n建议显示名不超过 8 个汉字，手环屏幕较小")
+        }
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("修改手环显示名称")
-            .setMessage("建议不超过 8 个汉字，手环屏幕较小")
+            .setTitle("编辑手环按钮")
+            .setMessage(info)
             .setView(wrap)
             .setNegativeButton("取消", null)
             .setPositiveButton("保存") { _, _ ->

@@ -59,7 +59,8 @@ data class BridgeState(
     val lastHelloAt: Long = 0L,
     val lastError: String = "",
     val haConnected: Boolean = false,
-    val haMessage: String = "未检测",
+    val haMessage: String = "检测中…",
+    val haDetail: String = "",
     val buttonCount: Int = 0,
     val lastSyncAt: Long = 0L,
 )

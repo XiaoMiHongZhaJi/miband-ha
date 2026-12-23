@@ -99,10 +99,12 @@ class EntitiesFragment : Fragment() {
                 val controllable = list.count { EntityCatalog.controllable.contains(it.domain) }
                 if (list.isEmpty()) {
                     (activity as? MainActivity)?.showMsg("未获取到实体，请检查 HA 地址、令牌与局域网连通性")
-                    BridgeRepository.update { it.copy(haConnected = false, haMessage = "扫描失败") }
+                    BridgeRepository.update {
+                        it.copy(haConnected = false, haMessage = "连接失败", haDetail = "未获取到实体，请检查 HA 地址、令牌与局域网连通性")
+                    }
                 } else {
                     BridgeRepository.update {
-                        it.copy(haConnected = true, haMessage = "共 ${list.size} 个实体", lastError = "")
+                        it.copy(haConnected = true, haMessage = "共 ${list.size} 个实体", haDetail = "", lastError = "")
                     }
                     LogStore.i("实体", "扫描完成，共 ${list.size} 个实体，其中可控 $controllable 个")
                     (activity as? MainActivity)?.showMsg("扫描完成：共 ${list.size} 个实体，可控 $controllable 个")
@@ -150,6 +152,7 @@ class EntitiesFragment : Fragment() {
         }
         cur.add(btn)
         BridgeRepository.saveButtons(cur)
+        (activity as? MainActivity)?.markEntitiesChanged()
         LogStore.i("实体", "添加按钮：$btn.label (${btn.call.domain}.${btn.call.service} ${btn.call.serviceData})")
         (activity as? MainActivity)?.showMsg("已添加「${btn.label}」，可到「手环按钮」页排序或同步")
     }

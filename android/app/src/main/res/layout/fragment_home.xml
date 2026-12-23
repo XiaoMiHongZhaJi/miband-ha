@@ -10,7 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingBottom="96dp">
+        android:paddingBottom="16dp">
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -49,20 +49,21 @@
                     <TextView android:id="@+id/txtBandApp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="等待打开" android:textAppearance="?attr/textAppearanceLabelMedium" />
                 </LinearLayout>
 
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="8dp">
-                    <View android:id="@+id/dotHa" android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_dot" />
-                    <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="Home Assistant" android:textAppearance="?attr/textAppearanceBodyMedium" />
-                    <TextView android:id="@+id/txtHa" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="未检测" android:textAppearance="?attr/textAppearanceLabelMedium" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/txtError"
+                <LinearLayout
+                    android:id="@+id/rowHa"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:textColor="@color/status_err"
-                    android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:visibility="gone" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="2dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+                    <View android:id="@+id/dotHa" android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_dot" />
+                    <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="Home Assistant" android:textAppearance="?attr/textAppearanceBodyMedium" />
+                    <TextView android:id="@+id/txtHa" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="检测中…" android:textAppearance="?attr/textAppearanceLabelMedium" />
+                </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnReconnect"
@@ -169,12 +170,12 @@
                     android:text="扫描并挑选 HA 实体" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSync"
+                    android:id="@+id/btnManageButtons"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:icon="@drawable/ic_sync"
-                    android:text="同步已选按钮到手环" />
+                    android:icon="@drawable/ic_buttons"
+                    android:text="编辑或删除手环按钮" />
 
                 <TextView
                     android:id="@+id/txtSummary"

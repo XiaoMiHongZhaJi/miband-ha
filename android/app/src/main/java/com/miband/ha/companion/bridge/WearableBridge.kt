@@ -220,6 +220,34 @@ object WearableBridge {
         return true
     }
 
+    /** 等待 XMS 发送完成，用于分片配置这类对顺序和完整性敏感的消息。 */
+    fun sendSync(obj: JSONObject, timeoutMs: Long = 4000): Boolean {
+        if (!listenerReady || nodeId.isBlank()) {
+            LogStore.w("XMS", "通道未就绪，消息未发送：${obj.optString("tag")}")
+            return false
+        }
+        val api = messageApi ?: return false
+        val bytes = obj.toString().toByteArray(Charsets.UTF_8)
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var ok = false
+        var err: String? = null
+        try {
+            api.sendMessage(nodeId, bytes)
+                .addOnSuccessListener { ok = true; latch.countDown() }
+                .addOnFailureListener { err = it.message; latch.countDown() }
+            if (!latch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) err = "发送超时"
+        } catch (e: Exception) {
+            err = e.message
+        }
+        if (!ok) {
+            LogStore.w("XMS", "→ 发送失败 (${bytes.size}B) ${obj.optString("tag")}：${err ?: "未知原因"}")
+            BridgeRepository.update { it.copy(lastError = "发送失败：${err ?: "未知原因"}") }
+            return false
+        }
+        LogStore.d("XMS", "→ 已发送到手环 (${bytes.size}B) ${obj.optString("tag")}")
+        return true
+    }
+
     fun stop() {
         val sl = serviceListener
         sl?.let { serviceApi?.unregisterServiceConnectionListener(it) }

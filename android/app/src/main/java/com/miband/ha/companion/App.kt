@@ -11,6 +11,7 @@ class App : Application() {
         ConfigStore.init(this)
         LogStore.init(this)
         BridgeRepository.loadFromStore()
+        BridgeRepository.checkHaConnection()
         LogStore.i("启动", "HA 腕控伴侣已启动，包名 $packageName")
     }
 }

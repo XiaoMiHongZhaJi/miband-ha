@@ -2,8 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:paddingBottom="96dp">
+    android:orientation="vertical">
 
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
@@ -92,9 +91,8 @@
                 android:id="@+id/recyclerEntities"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:clipToPadding="false"
                 android:paddingHorizontal="12dp"
-                android:paddingBottom="12dp" />
+                android:paddingBottom="80dp" />
 
             <TextView
                 android:id="@+id/emptyEntities"

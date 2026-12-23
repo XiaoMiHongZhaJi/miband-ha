@@ -26,7 +26,7 @@ import { saveConfig } from './config-storage'
 
 const HS_TAG = '__hs__'
 const FETCH_TAG = 'fetch'
-const APP_VER = '2.0.0'
+const APP_VER = '2.0.1'
 
 let connect = null
 let seq = 0
@@ -178,29 +178,45 @@ function startHandshakeLoop() {
 function handleConfigMessage(msg) {
   const tag = msg.tag
   if (tag === 'config-begin') {
-    cfgBuf = { id: msg.id || '', total: msg.total || 0, parts: {} }
+    cfgBuf = { id: msg.id || '', total: msg.total || 0, len: msg.len || 0, parts: {} }
     log('开始接收配置，共 ' + cfgBuf.total + ' 片')
     return
   }
   if (tag === 'config-part') {
     if (cfgBuf.id !== msg.id) return
+    if (msg.index < 0 || msg.index >= cfgBuf.total) return
     cfgBuf.parts[msg.index] = msg.data || ''
     return
   }
   if (tag === 'config-end') {
     if (cfgBuf.id !== msg.id) {
-      sendRaw({ tag: 'config-ack', ok: false, err: '会话不匹配' })
+      sendRaw({ tag: 'config-ack', id: msg.id, ok: false, err: '会话不匹配' })
       return
+    }
+    const missing = []
+    for (let i = 0; i < cfgBuf.total; i += 1) {
+      if (!cfgBuf.parts[i] && cfgBuf.parts[i] !== '') missing.push(i)
     }
     let text = ''
     for (let i = 0; i < cfgBuf.total; i += 1) {
       text += (cfgBuf.parts[i] || '')
     }
-    cfgBuf = { id: '', total: 0, parts: {} }
+    const expectLen = cfgBuf.len || 0
+    cfgBuf = { id: '', total: 0, len: 0, parts: {} }
+    if (missing.length > 0) {
+      setErr('配置分片缺失 ' + missing.join(','))
+      sendRaw({ tag: 'config-ack', id: msg.id, ok: false, err: '分片缺失', missing: missing })
+      return
+    }
+    if (expectLen && text.length !== expectLen) {
+      setErr('配置长度不符 ' + text.length + '/' + expectLen)
+      sendRaw({ tag: 'config-ack', id: msg.id, ok: false, err: '长度不符' })
+      return
+    }
     let obj = null
     try { obj = JSON.parse(text) } catch (e) {
       setErr('配置解析失败 ' + (e && e.message))
-      sendRaw({ tag: 'config-ack', ok: false, err: 'JSON解析失败' })
+      sendRaw({ tag: 'config-ack', id: msg.id, ok: false, err: 'JSON解析失败' })
       return
     }
     const btns = Array.isArray(obj.buttons) ? obj.buttons : []
