@@ -259,7 +259,7 @@
 import { BUTTONS, SETTINGS } from '../../common/config'
 import { loadConfig } from '../../common/config-storage'
 import { init as initBridge, isConnected, onConfig } from '../../common/fetch-bridge'
-import { setBaseUrl, runButton, readButtonState, ping } from '../../common/ha-client'
+import { setBaseUrl, setBaseAuth, runButton, readButtonState, ping } from '../../common/ha-client'
 import vibrator from '@system.vibrator'
 
 const SLOTS_PER_PAGE = 6
@@ -735,7 +735,12 @@ export default {
     if (!cfg || typeof cfg !== 'object') return
     try {
       const ha = cfg.ha || {}
-      if (ha.baseUrl) setBaseUrl(ha.baseUrl)
+      if (ha.baseUrl) {
+        setBaseUrl(ha.baseUrl)
+      }
+      if (ha.baseAuth) {
+        setBaseAuth(ha.baseAuth)
+      }
       const src = Array.isArray(cfg.buttons) ? cfg.buttons : []
       const total = Math.min(src.length, SLOTS_PER_PAGE * MAX_PAGES)
       this.btns.forEach((b) => {

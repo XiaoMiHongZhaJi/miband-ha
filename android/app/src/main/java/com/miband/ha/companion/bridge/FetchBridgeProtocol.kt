@@ -4,6 +4,7 @@ import com.miband.ha.companion.BandButton
 import com.miband.ha.companion.data.ConfigStore
 import com.miband.ha.companion.data.LogStore
 import com.miband.ha.companion.ha.HaApi
+import com.miband.ha.companion.HaConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -102,7 +103,7 @@ object FetchBridgeProtocol {
         }
         lastAutoPushAt = now
         LogStore.i("同步", "手环已上线，自动下发 ${buttons.size} 个按钮配置")
-        syncConfig(buttons, cfg.baseUrl)
+        syncConfig(buttons, cfg)
     }
 
     private fun handleFetch(obj: JSONObject) {
@@ -182,7 +183,7 @@ object FetchBridgeProtocol {
         return out
     }
 
-    private fun buildConfigJson(buttons: List<BandButton>, baseUrl: String): String {
+    private fun buildConfigJson(buttons: List<BandButton>, config: HaConfig): String {
         val arr = JSONArray()
         for (b in buttons) {
             val o = JSONObject()
@@ -205,7 +206,7 @@ object FetchBridgeProtocol {
             arr.put(o)
         }
         return JSONObject()
-            .put("ha", JSONObject().put("baseUrl", baseUrl.trim().trimEnd('/')))
+            .put("ha", JSONObject().put("baseUrl", config.baseUrl.trim().trimEnd('/')).put("token", config.token))
             .put("buttons", arr)
             .toString()
     }
@@ -213,12 +214,12 @@ object FetchBridgeProtocol {
     /** 下发按钮与 HA 地址到手环（按字节分片、逐片确认，缺失分片可重传）。 */
     fun syncConfig(
         buttons: List<BandButton>,
-        baseUrl: String,
+        haConfig: HaConfig,
         callback: ((Boolean, String) -> Unit)? = null,
     ) {
         configJob?.cancel()
         val id = "cfg_" + System.currentTimeMillis().toString(36)
-        val json = buildConfigJson(buttons, baseUrl)
+        val json = buildConfigJson(buttons, haConfig)
         val chunks = splitByUtf8(json, MAX_PART_BYTES)
         val p = PendingSync(id, chunks, json.length, callback)
         pending = p

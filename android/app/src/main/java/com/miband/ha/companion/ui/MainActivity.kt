@@ -131,7 +131,7 @@ class MainActivity : AppCompatActivity() {
             }
             else -> {
                 showMsg("正在向手环同步 ${btns.size} 个按钮…", Toast.LENGTH_SHORT)
-                FetchBridgeProtocol.syncConfig(btns, cfg.baseUrl) { ok, msg ->
+                FetchBridgeProtocol.syncConfig(btns, cfg) { ok, msg ->
                     runOnUiThread {
                         if (ok) clearEntitiesChanged()
                         showMsg(msg)

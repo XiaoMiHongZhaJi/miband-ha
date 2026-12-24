@@ -13,10 +13,16 @@ import { HA } from './config'
 import { fetchViaBridge } from './fetch-bridge'
 
 let currentBaseUrl = String(HA.baseUrl || '').replace(/\/+$/, '')
+let currentBaseAuth = String(HA.token || '')
 
 /** 手机伴侣下发配置后更新 HA 地址 */
 export function setBaseUrl(url) {
   currentBaseUrl = String(url || '').replace(/\/+$/, '')
+}
+
+/** 手机伴侣下发配置后更新 HA 地址 */
+export function setBaseAuth(token) {
+  currentBaseAuth = String(token || '')
 }
 
 function url(path) {
@@ -25,8 +31,9 @@ function url(path) {
 
 function baseHeaders() {
   return {
+    'Authorization': currentBaseAuth,
     'Content-Type': 'application/json',
-    Accept: 'application/json',
+    'Accept': 'application/json',
   }
 }
 
