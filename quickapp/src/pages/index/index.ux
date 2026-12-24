@@ -43,19 +43,19 @@
     width: 336px;
     height: 480px;
     padding: 10px 12px 8px 12px;
-    background-color: #101218;
+    background-color: #101218; /* 黑色 */
   }
   .title {
     height: 38px;
     font-size: 24px;
-    color: #ffffff;
+    color: #ffffff; /* 白色 */
     font-weight: bold;
     text-align: center;
   }
   .status-text {
     height: 26px;
     font-size: 15px;
-    color: #ffcc80;
+    color: #ffcc80; /* 黄色 */
     text-align: center;
     lines: 1;
     text-overflow: ellipsis;
@@ -76,31 +76,30 @@
     margin: 8px 0 8px 0;
     border-radius: 14px;
     border-width: 2px;
-    border-color: #455a64;
-    background-color: #263238;
+    background-color: #263238; /* 灰色 */
+    border-color: #455a64; /* 亮灰色 */
     flex-direction: column;
     align-items: center;
     justify-content: center;
   }
   .btn-on {
-    background-color: #1b5e20;
-    border-color: #4caf50;
+    background-color: #1b5e20; /* 绿色 */
+    border-color: #4caf50; /* 亮绿色 */
   }
   .btn-off {
-    background-color: #263238;
-    border-color: #455a64;
+    background-color: #263238; /* 灰色 */
+    border-color: #455a64; /* 亮灰色 */
   }
-  /* 脚本/自动化等动作按钮默认与开关一样用暗色，执行时才亮蓝推进 */
   .btn-action {
-    background-color: #263238;
-    border-color: #455a64;
+    background-color: #263238; /* 灰色 */
+    border-color: #455a64; /* 亮灰色 */
   }
   .btn-hidden {
-    background-color: #101218;
-    border-color: #101218;
+    background-color: #101218; /* 黑色 */
+    border-color: #101218; /* 黑色 */
   }
   .btn-running {
-    border-color: #42a5f5;
+    border-color: #42a5f5; /* 亮蓝色 */
   }
   .btn-progress {
     position: absolute;
@@ -109,7 +108,7 @@
     z-index: 1;
     width: 0;
     height: 106px;
-    background-color: #0d47a1;
+    background-color: #0d47a1; /* 蓝色 */
     border-radius: 12px;
   }
   .prog-idle {
@@ -161,7 +160,7 @@
     position: relative;
     z-index: 2;
     font-size: 16px;
-    color: #cfd8dc;
+    color: #cfd8dc; /* 浅灰色 */
     margin-top: 10px;
   }
   .bar {
@@ -171,7 +170,7 @@
     justify-content: center;
   }
   .bar-hint {
-    color: #ffcc80;
+    color: #ffcc80; /* 黄色 */
     text-align: center;
     lines: 1;
     text-overflow: ellipsis;
@@ -207,7 +206,7 @@
   }
   .page-num {
     font-size: 13px;
-    color: #90a4ae;
+    color: #90a4ae; /* 灰色 */
     margin-right: 10px;
   }
   .dot {
@@ -223,17 +222,17 @@
     width: 13px;
     height: 13px;
     border-radius: 7px;
-    background-color: #42a5f5;
+    background-color: #42a5f5; /* 绿色 */
   }
   .dot-off {
-    background-color: #455a64;
+    background-color: #455a64; /* 亮灰色 */
   }
   .dot-none {
     width: 0;
     height: 0;
     margin: 0;
     transition-duration: 0ms;
-    background-color: #101218;
+    background-color: #101218; /* 黑色 */
   }
   /* 翻页过渡动画：只做淡入，不做 translateX 位移。
      手环屏幕小，按钮区位移会让整个界面看起来在飘动；纯透明度过渡既柔和又稳定。
@@ -265,20 +264,16 @@ import vibrator from '@system.vibrator'
 
 const SLOTS_PER_PAGE = 6
 const MAX_PAGES = 8
-const ANIM_MS = 1000          // 蓝色推进动画时长 1 秒
-const RESTORE_MS = 5000      // 执行成功后 10 秒恢复默认颜色与图标
-const IDLE_EXIT_MS = 20000    // 无操作 1 分钟自动退出
-const PLAY_ICON = '▶'
-const PAUSE_ICON = '执行中...'
+const ANIM_MS = 800           // 推进动画时长
+const RESTORE_MS = 2500       // 执行成功后 恢复默认颜色与图标
+const IDLE_EXIT_MS = 20000    // 无操作 自动退出
+const IDLE_ICON = '▶'
+const DONE_ICON = '✔'
+const ACTION_ICON = '执行中...'
 
 let bridgeReady = false
 let lastSwipeAt = 0
 
-function safeToast(msg) {
-  try {
-    prompt.showToast({ message: msg, duration: SETTINGS.toastMs || 1200 })
-  } catch (e) {}
-}
 
 function safeVibrate() {
   try { vibrator.vibrate({ mode: 'short' }) } catch (e) {}
@@ -371,7 +366,7 @@ export default {
       if (b) {
         this[labels[s]] = b.label
         this[classes[s]] = b.kind === 'toggle' ? 'btn-off' : 'btn-action'
-        this[states[s]] = b.kind === 'toggle' ? '关' : PLAY_ICON
+        this[states[s]] = b.kind === 'toggle' ? '关' : IDLE_ICON
       } else {
         this[labels[s]] = ''
         this[states[s]] = ''
@@ -543,24 +538,103 @@ export default {
     this.renderDots()
   },
 
-  /** 同步单个按钮的颜色、图标与蓝色推进层（只作用于当前页） */
+  /** 
+   * 同步单个按钮的颜色、图标与蓝色推进层
+   * 只更新当前页的按钮，不影响其他页面
+   */
   updateBtn(b) {
-    if (this.btns[b.index] !== b) return
+    // 1. 检查按钮对象是否仍然是当前按钮列表中的有效对象
+    if (this.btns[b.index] !== b) {
+      return
+    }
+  
+    // 2. 计算按钮在当前页中的位置
     const slot = b.index % SLOTS_PER_PAGE
-    if (Math.floor(b.index / SLOTS_PER_PAGE) !== this.page) return
+  
+    // 3. 非当前页的按钮不进行更新
+    if (Math.floor(b.index / SLOTS_PER_PAGE) !== this.page) {
+      return
+    }
+  
+    // 4. 根据按钮位置确定对应的颜色、状态和进度条属性
     const classes = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5']
     const states = ['s0', 's1', 's2', 's3', 's4', 's5']
     const bClasses = ['b0', 'b1', 'b2', 'b3', 'b4', 'b5']
     const pClasses = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5']
-    const phase = b.phase || 'idle'
-    this[classes[slot]] = b.kind === 'toggle' ? (b.on ? 'btn-on' : 'btn-off') : 'btn-action'
-    this[states[slot]] = b.kind === 'toggle'
-      ? (b.on ? '开' : '关')
-      : (phase === 'idle' ? PLAY_ICON : PAUSE_ICON)
-    this[bClasses[slot]] = phase === 'idle' ? '' : 'btn-running'
-    this[pClasses[slot]] = phase === 'idle'
-      ? 'prog-idle'
-      : (phase === 'done' ? 'prog-done' : (b.progClass || 'prog-run1'))
+  
+    // 5. 获取按钮当前运行阶段，默认为空闲状态
+    let phase = b.phase
+    if (!phase) {
+      phase = 'idle'
+    }
+  
+    // 6. 更新按钮颜色
+    if (b.kind === 'toggle') {
+      // 开关按钮：根据开关状态设置颜色
+      if (b.on) {
+        this[classes[slot]] = 'btn-on'
+      } else {
+        this[classes[slot]] = 'btn-off'
+      }
+    } else {
+      // 普通操作按钮：使用操作按钮颜色
+      this[classes[slot]] = 'btn-action'
+    }
+  
+    // 7. 更新按钮文字或图标
+    if (b.kind === 'toggle') {
+      // 开关按钮：显示开或关
+      if (b.on) {
+        this[states[slot]] = '开'
+      } else {
+        this[states[slot]] = '关'
+      }
+    } else {
+      // 操作按钮：空闲时显示播放图标，运行时显示暂停图标
+      if (phase === 'idle') {
+        this[states[slot]] = IDLE_ICON
+      } else if (phase === 'done') {
+        this[states[slot]] = DONE_ICON
+      } else {
+        this[states[slot]] = ACTION_ICON
+      }
+    }
+  
+    // 8. 更新按钮运行状态样式
+    if (phase === 'idle') {
+      // 空闲状态：不显示运行样式
+      this[bClasses[slot]] = ''
+    } else if (phase === 'done') {
+      // 完成状态：开关不显示运行样式
+      if (b.kind === 'toggle') {
+        this[bClasses[slot]] = ''
+      }
+    } else {
+      // 运行状态：显示运行样式
+      this[bClasses[slot]] = 'btn-running'
+    }
+  
+    // 9. 更新蓝色推进层（进度条）样式
+    if (phase === 'idle') {
+      // 空闲状态：不显示进度
+      this[pClasses[slot]] = 'prog-idle'
+    } else if (phase === 'done') {
+      // 完成状态：开关不显示运行样式
+      if (b.kind === 'toggle') {
+        this[pClasses[slot]] = 'prog-idle'
+      } else {
+        // 完成状态：别的元素显示完成样式
+        this[pClasses[slot]] = 'prog-done'
+      }
+    } else {
+      // 运行状态：优先使用按钮自定义进度样式
+      if (b.progClass) {
+          this[pClasses[slot]] = b.progClass
+      } else {
+          // 未指定自定义样式时，使用默认运行样式
+          this[pClasses[slot]] = 'prog-run1'
+      }
+    }
   },
 
   playSlide(fromRight) {
@@ -755,8 +829,9 @@ export default {
       this.updateBtn(b)
       this.schedule(() => this.refreshStates(), 800)
     }
-    // 10 秒后恢复默认颜色与图标
+    // 一段时间后恢复默认颜色与图标
     b.restoreTimer = setTimeout(() => {
+      this.statusText = ''
       b.restoreTimer = null
       b.phase = 'idle'
       b.progClass = ''
@@ -785,7 +860,7 @@ export default {
     this.updateBtn(b)
     this.statusText = '正在执行' + b.label
 
-    // 蓝色从左到右推进，共 1 秒
+    // 动画从左到右推进
     this.schedule(() => {
       if (!b.busy || b.phase !== 'running') return
       b.animDone = true
