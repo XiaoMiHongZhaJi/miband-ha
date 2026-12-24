@@ -7,15 +7,16 @@
       注意：这里刻意用「固定按钮位」而不是 for 循环。
       小米手环 10 Pro 的 Vela 5 运行时对 for 循环里的动态索引/tid 有漏刷 bug，
       会导致 DomComponent builder is null -> 黑屏。分页数据由 JS 预先算好放进
-      固定的 t0..t5 / s0..s5 / c0..c5，模板里只做最简单的 {{}} 绑定。
+      固定的 t0..t5 / s0..s5 / c0..c5 / p0..p5，模板里只做最简单的 {{}} 绑定。
+      p0..p5 是按钮内的蓝色推进层，b0..b5 是执行中的边框高亮。
     -->
     <div class="grid {{animClass}}" @swipe="onSwipe">
-      <div class="btn {{c0}}" @click="tap0" @swipe="onSwipe"><text class="btn-label">{{t0}}</text><text class="btn-state">{{s0}}</text></div>
-      <div class="btn {{c1}}" @click="tap1" @swipe="onSwipe"><text class="btn-label">{{t1}}</text><text class="btn-state">{{s1}}</text></div>
-      <div class="btn {{c2}}" @click="tap2" @swipe="onSwipe"><text class="btn-label">{{t2}}</text><text class="btn-state">{{s2}}</text></div>
-      <div class="btn {{c3}}" @click="tap3" @swipe="onSwipe"><text class="btn-label">{{t3}}</text><text class="btn-state">{{s3}}</text></div>
-      <div class="btn {{c4}}" @click="tap4" @swipe="onSwipe"><text class="btn-label">{{t4}}</text><text class="btn-state">{{s4}}</text></div>
-      <div class="btn {{c5}}" @click="tap5" @swipe="onSwipe"><text class="btn-label">{{t5}}</text><text class="btn-state">{{s5}}</text></div>
+      <div class="btn {{c0}} {{b0}}" @click="tap0" @swipe="onSwipe"><div class="btn-progress {{p0}}"></div><text class="btn-label">{{t0}}</text><text class="btn-state">{{s0}}</text></div>
+      <div class="btn {{c1}} {{b1}}" @click="tap1" @swipe="onSwipe"><div class="btn-progress {{p1}}"></div><text class="btn-label">{{t1}}</text><text class="btn-state">{{s1}}</text></div>
+      <div class="btn {{c2}} {{b2}}" @click="tap2" @swipe="onSwipe"><div class="btn-progress {{p2}}"></div><text class="btn-label">{{t2}}</text><text class="btn-state">{{s2}}</text></div>
+      <div class="btn {{c3}} {{b3}}" @click="tap3" @swipe="onSwipe"><div class="btn-progress {{p3}}"></div><text class="btn-label">{{t3}}</text><text class="btn-state">{{s3}}</text></div>
+      <div class="btn {{c4}} {{b4}}" @click="tap4" @swipe="onSwipe"><div class="btn-progress {{p4}}"></div><text class="btn-label">{{t4}}</text><text class="btn-state">{{s4}}</text></div>
+      <div class="btn {{c5}} {{b5}}" @click="tap5" @swipe="onSwipe"><div class="btn-progress {{p5}}"></div><text class="btn-label">{{t5}}</text><text class="btn-state">{{s5}}</text></div>
     </div>
 
     <!-- 提示与页面指示器共用同一行：启动先显示退出提示，几秒后切换为指示器 -->
@@ -68,6 +69,8 @@
     padding: 0;
   }
   .btn {
+    position: relative;
+    overflow: hidden;
     width: 148px;
     height: 106px;
     margin: 8px 0 8px 0;
@@ -87,21 +90,76 @@
     background-color: #263238;
     border-color: #455a64;
   }
+  /* 脚本/自动化等动作按钮默认与开关一样用暗色，执行时才亮蓝推进 */
   .btn-action {
-    background-color: #0d47a1;
-    border-color: #42a5f5;
+    background-color: #263238;
+    border-color: #455a64;
   }
   .btn-hidden {
     background-color: #101218;
     border-color: #101218;
   }
+  .btn-running {
+    border-color: #42a5f5;
+  }
+  .btn-progress {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    width: 0;
+    height: 106px;
+    background-color: #0d47a1;
+    border-radius: 12px;
+  }
+  .prog-idle {
+    width: 0;
+    height: 0;
+    opacity: 0;
+  }
+  .prog-run1 {
+    width: 0;
+    height: 106px;
+    opacity: 1;
+    animation-name: progressFill1;
+    animation-duration: 1000ms;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+  .prog-run2 {
+    width: 0;
+    height: 106px;
+    opacity: 1;
+    animation-name: progressFill2;
+    animation-duration: 1000ms;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+  .prog-done {
+    width: 148px;
+    height: 106px;
+    opacity: 1;
+  }
+  /* 两套同效果不同名的关键帧交替使用，保证连续点击同一按钮也能重播 */
+  @keyframes progressFill1 {
+    0% { width: 0px; }
+    100% { width: 148px; }
+  }
+  @keyframes progressFill2 {
+    0% { width: 0px; }
+    100% { width: 148px; }
+  }
   .btn-label {
+    position: relative;
+    z-index: 2;
     font-size: 21px;
     color: #ffffff;
     lines: 1;
     text-overflow: ellipsis;
   }
   .btn-state {
+    position: relative;
+    z-index: 2;
     font-size: 16px;
     color: #cfd8dc;
     margin-top: 10px;
@@ -203,11 +261,15 @@ import { BUTTONS, SETTINGS } from '../../common/config'
 import { loadConfig } from '../../common/config-storage'
 import { init as initBridge, isConnected, onConfig } from '../../common/fetch-bridge'
 import { setBaseUrl, runButton, readButtonState, ping } from '../../common/ha-client'
-import prompt from '@system.prompt'
 import vibrator from '@system.vibrator'
 
 const SLOTS_PER_PAGE = 6
 const MAX_PAGES = 8
+const ANIM_MS = 1000          // 蓝色推进动画时长 1 秒
+const RESTORE_MS = 5000      // 执行成功后 10 秒恢复默认颜色与图标
+const IDLE_EXIT_MS = 20000    // 无操作 1 分钟自动退出
+const PLAY_ICON = '▶'
+const PAUSE_ICON = '执行中...'
 
 let bridgeReady = false
 let lastSwipeAt = 0
@@ -249,16 +311,18 @@ export default {
     hintClass: 'hint-show',
     dotsClass: 'dots-hide',
     hintTimer: null,
-    t0: '', s0: '', c0: 'btn-hidden',
-    t1: '', s1: '', c1: 'btn-hidden',
-    t2: '', s2: '', c2: 'btn-hidden',
-    t3: '', s3: '', c3: 'btn-hidden',
-    t4: '', s4: '', c4: 'btn-hidden',
-    t5: '', s5: '', c5: 'btn-hidden',
+    idleTimer: null,
+    t0: '', s0: '', c0: 'btn-hidden', b0: '', p0: 'prog-idle',
+    t1: '', s1: '', c1: 'btn-hidden', b1: '', p1: 'prog-idle',
+    t2: '', s2: '', c2: 'btn-hidden', b2: '', p2: 'prog-idle',
+    t3: '', s3: '', c3: 'btn-hidden', b3: '', p3: 'prog-idle',
+    t4: '', s4: '', c4: 'btn-hidden', b4: '', p4: 'prog-idle',
+    t5: '', s5: '', c5: 'btn-hidden', b5: '', p5: 'prog-idle',
     d0: 'dot-none', d1: 'dot-none', d2: 'dot-none', d3: 'dot-none',
     d4: 'dot-none', d5: 'dot-none', d6: 'dot-none', d7: 'dot-none',
     animClass: '',
     animFlip: false,
+    progressFlip: false,
     page: 0,
     pageCount: 1,
     pageText: '1/1',
@@ -267,6 +331,7 @@ export default {
     lastTitleTapAt: 0,
     refreshTimer: null,
     linkTimer: null,
+    timers: [],
     btns: [],
   },
 
@@ -288,6 +353,11 @@ export default {
         state: b.state,
         on: false,
         busy: false,
+        phase: 'idle',
+        progClass: '',
+        animDone: false,
+        requestDone: false,
+        restoreTimer: null,
         index: i,
       })
     }
@@ -301,7 +371,7 @@ export default {
       if (b) {
         this[labels[s]] = b.label
         this[classes[s]] = b.kind === 'toggle' ? 'btn-off' : 'btn-action'
-        this[states[s]] = b.kind === 'toggle' ? '关' : '▶'
+        this[states[s]] = b.kind === 'toggle' ? '关' : PLAY_ICON
       } else {
         this[labels[s]] = ''
         this[states[s]] = ''
@@ -329,14 +399,21 @@ export default {
     this.hintClass = 'hint-show'
     this.dotsClass = 'dots-hide'
     if (this.hintTimer) clearTimeout(this.hintTimer)
-    this.hintTimer = setTimeout(() => {
+    this.hintTimer = this.schedule(() => {
       this.hintClass = 'hint-hide'
       this.dotsClass = 'dots-show'
       this.hintTimer = null
     }, 3500)
+
+    this.resetIdle()
+  },
+
+  onShow() {
+    this.resetIdle()
   },
 
   onReady() {
+    this.resetIdle()
     if (!ensureBridge()) {
       this.statusText = '蓝牙模块不可用'
       return
@@ -360,23 +437,57 @@ export default {
       if (this.refreshTimer) { clearInterval(this.refreshTimer); this.refreshTimer = null }
       if (this.linkTimer) { clearInterval(this.linkTimer); this.linkTimer = null }
       if (this.hintTimer) { clearTimeout(this.hintTimer); this.hintTimer = null }
+      if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null }
+      if (Array.isArray(this.timers)) {
+        this.timers.forEach((id) => clearTimeout(id))
+        this.timers = []
+      }
+      this.btns.forEach((b) => {
+        if (b.restoreTimer) { clearTimeout(b.restoreTimer); b.restoreTimer = null }
+      })
+    } catch (e) {}
+  },
+
+  schedule(fn, ms) {
+    const id = setTimeout(() => {
+      if (Array.isArray(this.timers)) {
+        this.timers = this.timers.filter((t) => t !== id)
+      }
+      fn()
+    }, ms)
+    if (!Array.isArray(this.timers)) this.timers = []
+    this.timers.push(id)
+    return id
+  },
+
+  // 无操作 1 分钟自动退出；任何触摸/滑动/点击都会重新计时
+  resetIdle() {
+    try {
+      if (this.idleTimer) clearTimeout(this.idleTimer)
+      this.idleTimer = setTimeout(() => {
+        this.idleTimer = null
+        this.exitApp()
+      }, IDLE_EXIT_MS)
     } catch (e) {}
   },
 
   // 手环系统返回手势/按键兜底：直接退出应用
   onBackPress() {
+    this.resetIdle()
     this.exitApp()
     return true
   },
 
   // 主退出入口：长按标题退出。横向滑动全部用于循环翻页，不与退出冲突。
   onTitleLongPress() {
+    this.resetIdle()
     safeVibrate()
     this.exitApp()
   },
 
   // 双击标题也可退出（400ms 内连续点两次）
   onTitleClick() {
+    this.resetIdle()
     const now = Date.now()
     if (now - this.lastTitleTapAt < 400) {
       this.lastTitleTapAt = 0
@@ -413,20 +524,43 @@ export default {
     const labels = ['t0', 't1', 't2', 't3', 't4', 't5']
     const states = ['s0', 's1', 's2', 's3', 's4', 's5']
     const classes = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5']
+    const bClasses = ['b0', 'b1', 'b2', 'b3', 'b4', 'b5']
+    const pClasses = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5']
     const base = this.page * SLOTS_PER_PAGE
     for (let s = 0; s < SLOTS_PER_PAGE; s += 1) {
       const b = this.btns[base + s]
       if (b) {
         this[labels[s]] = b.label
-        this[classes[s]] = b.kind === 'toggle' ? (b.on ? 'btn-on' : 'btn-off') : 'btn-action'
-        this[states[s]] = b.kind === 'toggle' ? (b.on ? '开' : '关') : '▶'
+        this.updateBtn(b)
       } else {
         this[labels[s]] = ''
         this[states[s]] = ''
         this[classes[s]] = 'btn-hidden'
+        this[bClasses[s]] = ''
+        this[pClasses[s]] = 'prog-idle'
       }
     }
     this.renderDots()
+  },
+
+  /** 同步单个按钮的颜色、图标与蓝色推进层（只作用于当前页） */
+  updateBtn(b) {
+    if (this.btns[b.index] !== b) return
+    const slot = b.index % SLOTS_PER_PAGE
+    if (Math.floor(b.index / SLOTS_PER_PAGE) !== this.page) return
+    const classes = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5']
+    const states = ['s0', 's1', 's2', 's3', 's4', 's5']
+    const bClasses = ['b0', 'b1', 'b2', 'b3', 'b4', 'b5']
+    const pClasses = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5']
+    const phase = b.phase || 'idle'
+    this[classes[slot]] = b.kind === 'toggle' ? (b.on ? 'btn-on' : 'btn-off') : 'btn-action'
+    this[states[slot]] = b.kind === 'toggle'
+      ? (b.on ? '开' : '关')
+      : (phase === 'idle' ? PLAY_ICON : PAUSE_ICON)
+    this[bClasses[slot]] = phase === 'idle' ? '' : 'btn-running'
+    this[pClasses[slot]] = phase === 'idle'
+      ? 'prog-idle'
+      : (phase === 'done' ? 'prog-done' : (b.progClass || 'prog-run1'))
   },
 
   playSlide(fromRight) {
@@ -448,6 +582,7 @@ export default {
   },
 
   onSwipe(e) {
+    this.resetIdle()
     const dir = e && e.direction ? e.direction : ''
     if (dir !== 'left' && dir !== 'right') return
     const now = Date.now()
@@ -457,6 +592,7 @@ export default {
   },
 
   onTouchStart(e) {
+    this.resetIdle()
     try {
       const p = getTouchPoint(e)
       if (!p) return
@@ -466,6 +602,7 @@ export default {
   },
 
   onTouchEnd(e) {
+    this.resetIdle()
     try {
       const p = getTouchPoint(e)
       const sx = this.touchStartX
@@ -492,6 +629,7 @@ export default {
 
   turnPage(delta) {
     if (this.pageCount <= 1) return
+    this.resetIdle()
     const next = this.page + delta
     if (next < 0 || next >= this.pageCount) return
     this.playSlide(delta > 0)
@@ -501,6 +639,7 @@ export default {
   },
 
   goPage(i, fromRight) {
+    this.resetIdle()
     if (i < 0 || i >= this.pageCount || i === this.page) return
     this.playSlide(fromRight !== undefined ? fromRight : i > this.page)
     this.page = i
@@ -525,6 +664,9 @@ export default {
       if (ha.baseUrl) setBaseUrl(ha.baseUrl)
       const src = Array.isArray(cfg.buttons) ? cfg.buttons : []
       const total = Math.min(src.length, SLOTS_PER_PAGE * MAX_PAGES)
+      this.btns.forEach((b) => {
+        if (b.restoreTimer) { clearTimeout(b.restoreTimer); b.restoreTimer = null }
+      })
       const next = []
       for (let i = 0; i < total; i += 1) {
         const b = src[i]
@@ -536,6 +678,11 @@ export default {
           state: b.state,
           on: false,
           busy: false,
+          phase: 'idle',
+          progClass: '',
+          animDone: false,
+          requestDone: false,
+          restoreTimer: null,
           index: next.length,
         })
       }
@@ -544,8 +691,7 @@ export default {
       this.pageCount = count < 1 ? 1 : count
       if (this.page >= this.pageCount) this.page = 0
       this.renderPage()
-      this.statusText = '配置已同步 · 连接中...'
-      safeToast('已同步 ' + this.btns.length + ' 个按钮')
+      this.statusText = '已同步 ' + this.btns.length + ' 个按钮'
       this.pingHA()
       this.refreshStates()
     } catch (e) {
@@ -589,47 +735,74 @@ export default {
     } catch (e) {}
   },
 
-  updateBtn(b) {
-    const slot = b.index % SLOTS_PER_PAGE
-    if (Math.floor(b.index / SLOTS_PER_PAGE) !== this.page) return
-    const classes = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5']
-    const states = ['s0', 's1', 's2', 's3', 's4', 's5']
-    this[classes[slot]] = b.kind === 'toggle' ? (b.on ? 'btn-on' : 'btn-off') : 'btn-action'
-    this[states[slot]] = b.kind === 'toggle' ? (b.on ? '开' : '关') : '▶'
+  /** 动画走完 1 秒且 HA 请求已返回时才算执行成功 */
+  finishAction(b, ok, err) {
+    if (this.btns[b.index] !== b) return
+    if (b.restoreTimer) { clearTimeout(b.restoreTimer); b.restoreTimer = null }
+    b.busy = false
+    if (!ok) {
+      b.phase = 'idle'
+      b.progClass = ''
+      this.updateBtn(b)
+      this.statusText = '失败：' + (err && err.message ? err.message.slice(0, 20) : '未知错误')
+      return
+    }
+    b.phase = 'done'
+    this.updateBtn(b)
+    this.statusText = '执行成功'
+    if (b.kind === 'toggle') {
+      b.on = !b.on
+      this.updateBtn(b)
+      this.schedule(() => this.refreshStates(), 800)
+    }
+    // 10 秒后恢复默认颜色与图标
+    b.restoreTimer = setTimeout(() => {
+      b.restoreTimer = null
+      b.phase = 'idle'
+      b.progClass = ''
+      this.updateBtn(b)
+    }, RESTORE_MS)
   },
 
   tap(i) {
     // 滑动刚结束时避免误触发点击
     if (Date.now() - lastSwipeAt < 300) return
+    this.resetIdle()
     const b = this.btns[this.page * SLOTS_PER_PAGE + i]
     if (!b || b.busy) return
     if (!ensureBridge()) {
-      safeToast('蓝牙模块不可用')
+      this.statusText = '蓝牙模块不可用'
       return
     }
+    if (b.restoreTimer) { clearTimeout(b.restoreTimer); b.restoreTimer = null }
     b.busy = true
+    b.animDone = false
+    b.requestDone = false
+    b.phase = 'running'
+    this.progressFlip = !this.progressFlip
+    b.progClass = 'prog-run' + (this.progressFlip ? '2' : '1')
     safeVibrate()
+    this.updateBtn(b)
+    this.statusText = '正在执行' + b.label
+
+    // 蓝色从左到右推进，共 1 秒
+    this.schedule(() => {
+      if (!b.busy || b.phase !== 'running') return
+      b.animDone = true
+      if (b.requestDone) this.finishAction(b, true)
+    }, ANIM_MS)
+
     try {
       runButton(b)
         .then(() => {
-          safeToast('已执行：' + b.label)
-          this.statusText = '已执行：' + b.label
-          if (b.kind === 'toggle') {
-            b.on = !b.on
-            this.updateBtn(b)
-            setTimeout(() => this.refreshStates(), 800)
-          }
+          b.requestDone = true
+          if (b.animDone) this.finishAction(b, true)
         })
         .catch((err) => {
-          safeToast('执行失败')
-          this.statusText = '失败：' + (err && err.message ? err.message.slice(0, 20) : '未知错误')
-        })
-        .then(() => {
-          b.busy = false
+          this.finishAction(b, false, err)
         })
     } catch (e) {
-      b.busy = false
-      safeToast('执行异常')
+      this.finishAction(b, false, e)
     }
   },
 
