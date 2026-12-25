@@ -7,7 +7,6 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -38,9 +37,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 桌面小组件：显示「手环按钮」清单中靠前的若干按钮，点击后由手机直接向 HA 发送服务调用。
  *
  * - 提供 2×1 / 4×1 / 2×2 / 4×2 / 4×4 五个 Provider（见文件末尾的子类），共用本类的全部逻辑；
- * - 行列数按小组件的**实际尺寸**计算，一行固定最多 4 个按钮，长按拖动边缘改变大小后显示的按钮数会自动增减；
- * - 点击后按钮进入「执行中」（蓝色 + “…”），成功后短暂显示 ✓，再恢复默认样式；
- *   开关类按钮按 HA 实时状态显示开 / 关。
+ * - 按尺寸声明的格数固定排布（1 格 = 1 个按钮）：2×1 显示 2 个、4×1 显示 4 个、2×2 显示 4 个、4×2 显示 8 个、4×4 显示 16 个；
+ *   不依赖桌面框架差异较大的 AppWidgetOptions 推算格数；单行时仅开关类显示「开 / 关」，隐藏按钮/脚本描述；
+ * - 点击后按钮进入「执行中」（蓝色 + “…”），打开或普通动作成功后短暂显示绿色 ✓，
+ *   关闭动作直接回到灰色「关」状态，避免与「已打开」混淆。
  *
  * 注意：桌面框架按「组件名」管理小组件，每种尺寸必须是一个独立的子类，否则其余尺寸的实例查不到。
  */
@@ -50,8 +50,6 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         val cols: Int,
         val rows: Int,
         val showHeader: Boolean,
-        val colWidthDp: Int,
-        val rowHeightDp: Int,
     )
 
     companion object {
@@ -60,13 +58,6 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         private const val EXTRA_INDEX = "button_index"
         private const val DONE_HOLD_MS = 1500L
         private const val PENDING_GUARD_MS = 9500L
-
-        private const val MAX_COLS = 4
-        private const val MAX_ROWS = 6
-        private const val MIN_COL_DP = 24    // 最小宽度（110dp）下也能排下 4 列
-        private const val MIN_ROW_DP = 34
-        private const val ROOT_PAD_DP = 12   // 根布局左右各 6dp
-        private const val HEADER_DP = 24     // 标题栏 20dp + 下边距 4dp
 
         private const val PHASE_IDLE = 0
         private const val PHASE_BUSY = 1
@@ -79,6 +70,15 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
             HaWidget2x2::class.java,
             HaWidget4x2::class.java,
             HaWidget4x4::class.java,
+        )
+
+        /** 各尺寸声明的默认格数：1 个桌面格子 = 1 个按钮 */
+        private val DEFAULT_GRID: Map<Class<*>, Pair<Int, Int>> = mapOf(
+            HaWidget2x1::class.java to (2 to 1),
+            HaWidget4x1::class.java to (4 to 1),
+            HaWidget2x2::class.java to (2 to 2),
+            HaWidget4x2::class.java to (4 to 2),
+            HaWidget4x4::class.java to (4 to 4),
         )
 
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -134,31 +134,10 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         private fun widgetIds(context: Context, cls: Class<*>): IntArray =
             AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, cls))
 
-        private fun dp(context: Context, px: Int): Int =
-            (px / context.resources.displayMetrics.density).toInt()
-
-        /** 按小组件的实际宽高计算行列数。 */
-        private fun computeGrid(context: Context, appWidgetId: Int): Grid {
-            val opts: Bundle = runCatching {
-                AppWidgetManager.getInstance(context).getAppWidgetOptions(appWidgetId)
-            }.getOrNull() ?: Bundle()
-            val portrait = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
-            // 桌面框架约定：竖屏用 MIN_*、横屏用 MAX_*；混用会把单行小组件误判成多行
-            val w = dp(
-                context,
-                opts.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH),
-            ).takeIf { it > 0 } ?: 250
-            val h = dp(
-                context,
-                opts.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
-            ).takeIf { it > 0 } ?: 40
-            val contentW = (w - ROOT_PAD_DP).coerceAtLeast(1)
-            val contentH = (h - ROOT_PAD_DP).coerceAtLeast(1)
-            val cols = (contentW / MIN_COL_DP).coerceIn(1, MAX_COLS)
-            val showHeader = contentH - HEADER_DP >= 2 * MIN_ROW_DP
-            val availH = (contentH - if (showHeader) HEADER_DP else 0).coerceAtLeast(MIN_ROW_DP)
-            val rows = (availH / MIN_ROW_DP).coerceIn(1, MAX_ROWS)
-            return Grid(cols, rows, showHeader, contentW / cols, availH / rows)
+        /** 按尺寸声明的格数固定排布（1 格 = 1 个按钮），不依赖各桌面实现不一致的 AppWidgetOptions。 */
+        private fun computeGrid(cls: Class<*>): Grid {
+            val (cols, rows) = DEFAULT_GRID[cls] ?: (2 to 1)
+            return Grid(cols, rows, rows >= 2)
         }
 
         private fun isOn(b: BandButton): Boolean? {
@@ -170,7 +149,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         /** 渲染单个小组件（仅使用缓存，不做网络请求）。 */
         private fun render(context: Context, cls: Class<*>, appWidgetId: Int) {
             val app = context.applicationContext
-            val grid = computeGrid(context, appWidgetId)
+            val grid = computeGrid(cls)
             val buttons = ConfigStore.getButtons()
             val cfg = ConfigStore.getHaConfig()
             val rv = RemoteViews(app.packageName, R.layout.widget)
@@ -209,12 +188,11 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                 val shown = minOf(grid.cols * grid.rows, buttons.size)
                 val running = runningOf(appWidgetId)
                 val finished = finishedOf(appWidgetId)
-                val labelSp = when {
-                    grid.colWidthDp >= 52 -> 12f
-                    grid.colWidthDp >= 36 -> 11f
-                    else -> 10f
-                }
-                val showStateLine = grid.rowHeightDp >= 36
+                // 单行空间有限：开关仍显示「开 / 关」，普通按钮与脚本不显示描述
+                val compact = grid.rows == 1
+                val labelSp = if (compact) 10f else 11f
+                val stateSp = 9f
+                val showDescLine = !compact
 
                 var index = 0
                 while (index < shown) {
@@ -229,7 +207,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                         }
                         row.addView(
                             R.id.widgetRow,
-                            buildItem(app, cls, appWidgetId, index, buttons[index], running, finished, labelSp, showStateLine),
+                            buildItem(app, cls, appWidgetId, index, buttons[index], running, finished, labelSp, stateSp, showDescLine),
                         )
                         index++
                     }
@@ -249,7 +227,8 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
             running: Set<Int>,
             finished: Set<Int>,
             labelSp: Float,
-            showStateLine: Boolean,
+            stateSp: Float,
+            showDescLine: Boolean,
         ): RemoteViews {
             val item = RemoteViews(app.packageName, R.layout.widget_item)
             val phase = when (index) {
@@ -273,8 +252,11 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
             item.setTextViewTextSize(R.id.widgetItemLabel, TypedValue.COMPLEX_UNIT_SP, labelSp)
 
             // 执行中用「…」提示，替代原先会在按钮中间闪现的横向进度条
-            val stateVisible = phase == PHASE_BUSY || (phase == PHASE_IDLE && showStateLine)
+            // 单行时开关类始终显示开/关状态，普通按钮/脚本的描述则隐藏
+            val showToggleState = b.kind == "toggle" || showDescLine
+            val stateVisible = phase == PHASE_BUSY || (phase == PHASE_IDLE && showToggleState)
             item.setViewVisibility(R.id.widgetItemState, if (stateVisible) View.VISIBLE else View.GONE)
+            item.setTextViewTextSize(R.id.widgetItemState, TypedValue.COMPLEX_UNIT_SP, stateSp)
             if (stateVisible) {
                 val text = when (phase) {
                     PHASE_BUSY -> "…"
@@ -361,6 +343,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                 pending.finish()
                 return
             }
+            val wasOn = isOn(b)
             markBusy(appWidgetId, index)
             val running = app.getString(R.string.widget_toast_running, b.label)
             statusText = running
@@ -375,18 +358,21 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                     .getOrElse { HaApi.ApiResult(false, 0, "", it.message ?: "请求异常") }
                 val ok = r.ok && r.status in 200..299
                 val reason = r.error.ifBlank { "HTTP ${r.status}" }
+                // 关闭类操作不套用绿色 ✓（容易被误看成「已打开」），直接回到灰色「关」状态
+                val turnedOff = ok && b.state != null && wasOn != false
 
                 withContext(Dispatchers.Main) {
-                    if (ok) markDone(appWidgetId, index) else busyIndex[appWidgetId]?.remove(index)
                     if (ok) {
                         b.state?.let { spec ->
                             // 先乐观翻转，随后再以 HA 实际状态为准
                             states = states + (
-                                spec.entityId to if (isOn(b) == false) spec.onValue.ifBlank { "on" } else spec.offValue.ifBlank { "off" }
+                                spec.entityId to if (wasOn == false) spec.onValue.ifBlank { "on" } else spec.offValue.ifBlank { "off" }
                                 )
                         }
+                        if (turnedOff) busyIndex[appWidgetId]?.remove(index) else markDone(appWidgetId, index)
                         statusText = app.getString(R.string.widget_status_ok)
                     } else {
+                        busyIndex[appWidgetId]?.remove(index)
                         statusText = app.getString(R.string.widget_status_fail, reason)
                     }
                     renderAll(app)
@@ -400,8 +386,12 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                 }
 
                 // 短暂保留成功样式后恢复默认，再拉取一次真实状态
-                val hold = DONE_HOLD_MS - (SystemClock.elapsedRealtime() - started)
-                if (ok && hold > 0) delay(hold)
+                val hold = when {
+                    ok && !turnedOff -> DONE_HOLD_MS - (SystemClock.elapsedRealtime() - started)
+                    ok -> 400L
+                    else -> 0L
+                }
+                if (hold > 0) delay(hold)
                 withContext(Dispatchers.Main) {
                     doneIndex[appWidgetId]?.remove(index)
                     if (runningOf(appWidgetId).isEmpty()) statusText = ""

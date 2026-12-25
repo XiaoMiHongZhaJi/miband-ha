@@ -13,15 +13,17 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
+        android:includeFontPadding="false"
         android:text="@string/widget_preview_label"
         android:textColor="@color/widget_btn_text"
-        android:textSize="12sp" />
+        android:textSize="11sp" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
+        android:includeFontPadding="false"
         android:text="@string/widget_preview_state"
         android:textColor="@color/widget_btn_state"
-        android:textSize="10sp" />
+        android:textSize="9sp" />
 </LinearLayout>

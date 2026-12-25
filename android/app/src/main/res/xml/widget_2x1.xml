@@ -13,5 +13,5 @@
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget"
-    android:previewLayout="@layout/widget_preview_1row"
+    android:previewLayout="@layout/widget_preview_2x1"
     android:widgetCategory="home_screen" />
