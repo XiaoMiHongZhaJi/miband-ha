@@ -79,7 +79,6 @@ class ButtonsFragment : Fragment() {
         })
         touchHelper.attachToRecyclerView(b.recyclerButtons)
 
-        b.btnSyncButtons.setOnClickListener { (activity as? MainActivity)?.syncToBand() }
         b.btnClearButtons.setOnClickListener {
             if (ConfigStore.getButtons().isEmpty()) return@setOnClickListener
             MaterialAlertDialogBuilder(requireContext())
@@ -95,9 +94,6 @@ class ButtonsFragment : Fragment() {
                 .show()
         }
         b.btnAddWidget.setOnClickListener { showWidgetSizeDialog() }
-        b.btnEditWidget.setOnClickListener {
-            startActivity(Intent(requireContext(), WidgetOrderActivity::class.java))
-        }
         BridgeRepository.buttons.observe(viewLifecycleOwner) { render(it) }
     }
 
@@ -116,7 +112,10 @@ class ButtonsFragment : Fragment() {
         val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.widget_add_title)
             .setView(view.root)
-            .setNegativeButton("关闭", null)
+            .setNegativeButton("编辑小组件按钮顺序") { _, _ ->
+                startActivity(Intent(requireContext(), WidgetOrderActivity::class.java))
+            }
+            .setPositiveButton("关闭", null)
             .create()
         view.recyclerWidgetSizes.layoutManager = LinearLayoutManager(requireContext())
         view.recyclerWidgetSizes.adapter = WidgetSizeAdapter { size ->

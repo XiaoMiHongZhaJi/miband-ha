@@ -23,7 +23,7 @@ import org.json.JSONObject
  *
  * 业务：
  *   手环 -> {"tag":"hello","ver":"2.0.0"}      手环应用打开，上报在线
- *   手机 -> {"tag":"hello-ack","ver":"1.0.0"}  确认在线（随后自动下发配置）
+ *   手机 -> {"tag":"hello-ack","ver":"1.0.0"}  确认在线
  *   手环 -> {"tag":"fetch","id":"...","url":"...","options":{...}}
  *   手机 -> {"tag":"fetch","id":"...","resp":{ok,status,statusText,body,bodyEncoding}}
  *   手机 -> {"tag":"config-begin" / "config-part" / "config-end"}  分片下发按钮清单
@@ -45,7 +45,6 @@ object FetchBridgeProtocol {
 
     private var pending: PendingSync? = null
     private var configJob: Job? = null
-    private var lastAutoPushAt = 0L
 
     fun handle(text: String) {
         val obj = runCatching { JSONObject(text) }.getOrNull() ?: run {
@@ -80,7 +79,6 @@ object FetchBridgeProtocol {
         } else if (count == 1 || count == 2) {
             BridgeRepository.update { it.copy(handshake = true, bandAppOpen = true) }
             LogStore.i("协议", "握手完成（v1）")
-            autoPushConfigIfNeeded()
         }
     }
 
@@ -89,21 +87,6 @@ object FetchBridgeProtocol {
         BridgeRepository.update { it.copy(bandAppOpen = true, lastHelloAt = System.currentTimeMillis()) }
         LogStore.i("协议", "手环应用已打开，快应用版本 $ver")
         WearableBridge.send(JSONObject().put("tag", "hello-ack").put("ver", "1.0.0"))
-        autoPushConfigIfNeeded()
-    }
-
-    private fun autoPushConfigIfNeeded() {
-        val now = System.currentTimeMillis()
-        if (pending != null || now - lastAutoPushAt < 3000) return
-        val buttons = ConfigStore.getButtons()
-        val cfg = ConfigStore.getHaConfig()
-        if (buttons.isEmpty() && cfg.baseUrl.isBlank()) {
-            LogStore.i("同步", "手环已上线，但手机端暂无配置，跳过自动下发")
-            return
-        }
-        lastAutoPushAt = now
-        LogStore.i("同步", "手环已上线，自动下发 ${buttons.size} 个按钮配置")
-        syncConfig(buttons, cfg)
     }
 
     private fun handleFetch(obj: JSONObject) {

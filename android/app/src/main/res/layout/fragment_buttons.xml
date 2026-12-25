@@ -16,7 +16,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="14dp">
+            android:padding="4dp">
 
             <TextView
                 android:id="@+id/txtButtonsSummary"
@@ -39,42 +39,18 @@
                     android:layout_weight="1"
                     android:icon="@drawable/ic_add"
                     app:iconTint="?attr/colorPrimary"
-                    android:text="添加桌面小组件" />
+                    android:text="桌面小组件" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnEditWidget"
+                    android:id="@+id/btnClearButtons"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:icon="@drawable/ic_edit"
-                    app:iconTint="?attr/colorPrimary"
-                    android:text="编辑桌面小组件" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSyncButtons"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:icon="@drawable/ic_sync"
-                    android:text="同步到手环" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnClearButtons"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
                     android:icon="@drawable/ic_delete"
-                    android:text="清空" />
+                    app:iconTint="?attr/colorPrimary"
+                    android:text="清空手环按钮" />
             </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>

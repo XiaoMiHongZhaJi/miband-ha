@@ -10,7 +10,7 @@
         android:layout_height="wrap_content"
         android:paddingHorizontal="24dp"
         android:paddingBottom="4dp"
-        android:text="选择尺寸，点击即可添加到桌面"
+        android:text="点击即可添加到桌面，需要先授予权限（权限管理 -> 其他权限 -> 桌面快捷方式）"
         android:textAppearance="?attr/textAppearanceBodySmall"
         android:textColor="?android:attr/textColorSecondary" />
 

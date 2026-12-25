@@ -23,7 +23,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="4dp">
 
                 <TextView
                     android:layout_width="match_parent"
@@ -122,7 +122,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="4dp">
 
                 <TextView
                     android:layout_width="match_parent"
@@ -133,7 +133,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="令牌只保存在手机本地，不会写入手环快应用"
+                    android:text="用户资料 -> 安全 -> 长期访问令牌"
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="?android:attr/textColorSecondary" />
 
@@ -224,7 +224,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="保活提示：系统设置中将本 App 设为「电池无限制 + 允许自启动」，并在多任务中锁定卡片。\n使用期间保持「小米运动健康」连接手环。"
+                    android:text="保活提示：将本 App 设为「电池无限制 + 允许自启动」，并在多任务中锁定卡片。\n使用期间保持「小米运动健康」连接手环。"
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="?android:attr/textColorSecondary" />
             </LinearLayout>
