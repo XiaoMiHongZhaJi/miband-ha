@@ -34,11 +34,17 @@
         <div class="dot {{d7}}" @click="dot7"></div>
       </div>
     </div>
+
+    <!-- 即将自动退出时，在屏幕中央显示倒计时提示 -->
+    <div class="idle-mask {{idleMaskClass}}">
+      <text class="idle-text">{{ idleText }}</text>
+    </div>
   </div>
 </template>
 
 <style>
   .page {
+    position: relative;
     flex-direction: column;
     width: 336px;
     height: 480px;
@@ -234,6 +240,38 @@
     transition-duration: 0ms;
     background-color: #101218; /* 黑色 */
   }
+  /* 空闲退出倒计时：覆盖在屏幕中央，任意触摸会立即隐藏并重置计时 */
+  .idle-mask {
+    position: absolute;
+    left: 12px;
+    top: 196px;
+    z-index: 20;
+    background-color: #212121; /* 深灰 */
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: #ffcc80; /* 黄色 */
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+  }
+  .idle-mask-show {
+    width: 312px;
+    height: 56px;
+    opacity: 1;
+  }
+  .idle-mask-hide {
+    width: 0;
+    height: 0;
+    opacity: 0;
+    border-width: 0;
+    overflow: hidden;
+  }
+  .idle-text {
+    font-size: 17px;
+    color: #ffcc80; /* 黄色 */
+    text-align: center;
+    lines: 1;
+  }
   /* 翻页过渡动画：只做淡入，不做 translateX 位移。
      手环屏幕小，按钮区位移会让整个界面看起来在飘动；纯透明度过渡既柔和又稳定。
      两套同效果不同名的动画交替使用，保证连续同向翻页也能重播。 */
@@ -259,8 +297,8 @@
 import { BUTTONS, SETTINGS } from '../../common/config'
 import { loadConfig } from '../../common/config-storage'
 import {
-  init as initBridge, isConnected, onConfig,
-  suspend as suspendBridge, resume as resumeBridge,
+  init as initBridge, isConnected, onConfig, getLinkState, onLinkChange,
+  suspend as suspendBridge, resume as resumeBridge, forceHandshake,
 } from '../../common/fetch-bridge'
 import { setBaseUrl, setBaseAuth, runButton, readButtonState, ping } from '../../common/ha-client'
 import vibrator from '@system.vibrator'
@@ -270,8 +308,10 @@ const SLOTS_PER_PAGE = 6
 const MAX_PAGES = 8
 const ANIM_MS = 800           // 推进动画时长
 const RESTORE_MS = 2500       // 执行成功后 恢复默认颜色与图标
-const IDLE_EXIT_MS = SETTINGS.idleExitMs || 10000  // 无操作进入静默态并退出
+const IDLE_EXIT_MS = SETTINGS.idleExitMs || 30000  // 无操作进入静默态并退出
+const IDLE_WARN_MS = SETTINGS.idleWarnMs || 6000   // 退出前倒计时提示时长
 const LINK_CHECK_MS = SETTINGS.linkCheckMs || 5000 // 仅前台活跃态轮询链路
+const LINK_READY_TIMEOUT_MS = SETTINGS.linkReadyTimeoutMs || 4000
 const IDLE_ICON = '▶'
 const DONE_ICON = '✔'
 const ACTION_ICON = '执行中...'
@@ -312,6 +352,11 @@ export default {
     dotsClass: 'dots-hide',
     hintTimer: null,
     idleTimer: null,
+    idleWarnTimer: null,
+    idleCountdownTimer: null,
+    linkWatchdog: null,
+    idleText: '',
+    idleMaskClass: 'idle-mask-hide',
     t0: '', s0: '', c0: 'btn-hidden', b0: '', p0: 'prog-idle',
     t1: '', s1: '', c1: 'btn-hidden', b1: '', p1: 'prog-idle',
     t2: '', s2: '', c2: 'btn-hidden', b2: '', p2: 'prog-idle',
@@ -385,9 +430,10 @@ export default {
       this.statusText = '请在手机伴侣同步按钮'
     }
 
-    // 注册手机伴侣下发配置的回调
+    // 注册手机伴侣下发配置与链路状态变化回调
     try {
       onConfig((cfg) => this.applyConfig(cfg))
+      onLinkChange((st) => this.onLinkState(st))
     } catch (e) {}
 
     // 读取本地已保存的按钮配置（手机伴侣下发过才有）
@@ -428,6 +474,32 @@ export default {
     this.stopLoops()
   },
 
+  /** 链路状态变化：握手成功后立即把「连接中...」切换为真实状态 */
+  onLinkState(st) {
+    if (this.inactive || !st) return
+    if (st.hs) {
+      if (this.linkWatchdog) { clearTimeout(this.linkWatchdog); this.linkWatchdog = null }
+      if (this.statusText === '连接中...' || this.statusText === '请打开手机伴侣 App') {
+        this.statusText = '已连接 HA'
+      }
+    }
+  },
+
+  /** 亮屏恢复时清理上次熄屏遗留的「执行中」按钮，避免操作看起来卡住 */
+  clearStaleActions() {
+    this.btns.forEach((b) => {
+      if (b.busy || b.phase === 'running') {
+        if (b.restoreTimer) { clearTimeout(b.restoreTimer); b.restoreTimer = null }
+        b.busy = false
+        b.animDone = false
+        b.requestDone = false
+        b.phase = 'idle'
+        b.progClass = ''
+        this.updateBtn(b)
+      }
+    })
+  },
+
   /** 进入活跃态：恢复互联监听、启动前台轮询并重新计时空闲退出 */
   resumeLoops() {
     if (this.loopsRunning) {
@@ -436,12 +508,15 @@ export default {
     }
     this.loopsRunning = true
     this.inactive = false
+    this.clearStaleActions()
     try { resumeBridge() } catch (e) {}
     bridgeReady = true
     if (!ensureBridge()) {
       this.statusText = '蓝牙模块不可用'
     } else {
-      this.statusText = '连接中...'
+      const st = getLinkState()
+      // 已握手就直接显示已连接，避免每次亮屏都先闪一下「连接中...」
+      this.statusText = st.hs ? '已连接 HA' : '连接中...'
       this.checkLink()
       try {
         this.pingHA()
@@ -449,6 +524,18 @@ export default {
         this.linkTimer = setInterval(() => this.checkLink(), LINK_CHECK_MS)
         if (SETTINGS.stateRefreshMs > 0) {
           this.refreshTimer = setInterval(() => this.refreshStates(), SETTINGS.stateRefreshMs)
+        }
+        // 亮屏后若握手迟迟没完成，主动重握手并给出明确提示，不让状态栏一直停在「连接中...」
+        if (!st.hs) {
+          if (this.linkWatchdog) clearTimeout(this.linkWatchdog)
+          this.linkWatchdog = this.schedule(() => {
+            this.linkWatchdog = null
+            if (this.inactive) return
+            if (!getLinkState().hs) {
+              forceHandshake()
+              this.statusText = '请打开手机伴侣 App'
+            }
+          }, LINK_READY_TIMEOUT_MS)
         }
       } catch (e) {
         this.statusText = '初始化异常'
@@ -466,6 +553,8 @@ export default {
       if (this.linkTimer) { clearInterval(this.linkTimer); this.linkTimer = null }
       if (this.hintTimer) { clearTimeout(this.hintTimer); this.hintTimer = null }
       if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null }
+      if (this.linkWatchdog) { clearTimeout(this.linkWatchdog); this.linkWatchdog = null }
+      this.hideIdleWarn()
       if (Array.isArray(this.timers)) {
         this.timers.forEach((id) => clearTimeout(id))
         this.timers = []
@@ -493,16 +582,51 @@ export default {
     return id
   },
 
-  // 无操作 IDLE_EXIT_MS 后进入静默态并退出；任何触摸/滑动/点击都会重新计时
+  // 无操作 IDLE_EXIT_MS 后进入静默态并退出；任意触摸/滑动/点击都会重新计时并隐藏倒计时
   resetIdle() {
     if (this.inactive) return
     try {
       if (this.idleTimer) clearTimeout(this.idleTimer)
+      this.idleTimer = null
+      this.hideIdleWarn()
       this.idleTimer = setTimeout(() => {
         this.idleTimer = null
         this.enterInactive()
       }, IDLE_EXIT_MS)
+      const warnAfter = IDLE_EXIT_MS - IDLE_WARN_MS
+      if (warnAfter > 0 && IDLE_WARN_MS > 0) {
+        this.idleWarnTimer = setTimeout(() => {
+          this.idleWarnTimer = null
+          this.startIdleCountdown()
+        }, warnAfter)
+      }
     } catch (e) {}
+  },
+
+  /** 退出前最后几秒在屏幕中央显示「x秒无操作，即将退出...」 */
+  startIdleCountdown() {
+    if (this.inactive) return
+    let left = Math.ceil(IDLE_WARN_MS / 1000)
+    this.idleText = left + '秒无操作，即将退出...'
+    this.idleMaskClass = 'idle-mask-show'
+    this.idleCountdownTimer = setInterval(() => {
+      if (this.inactive) { this.hideIdleWarn(); return }
+      left -= 1
+      if (left <= 0) {
+        this.hideIdleWarn()
+        return
+      }
+      this.idleText = left + '秒无操作，即将退出...'
+    }, 1000)
+  },
+
+  hideIdleWarn() {
+    if (this.idleWarnTimer) { clearTimeout(this.idleWarnTimer); this.idleWarnTimer = null }
+    if (this.idleCountdownTimer) { clearInterval(this.idleCountdownTimer); this.idleCountdownTimer = null }
+    if (this.idleMaskClass !== 'idle-mask-hide') {
+      this.idleMaskClass = 'idle-mask-hide'
+      this.idleText = ''
+    }
   },
 
   /** 唯一的「 inactive 」入口：先释放活跃源，再结束应用生命周期 */
@@ -832,8 +956,16 @@ export default {
 
   checkLink() {
     try {
+      const st = getLinkState()
+      if (st && st.hs) {
+        if (this.linkWatchdog) { clearTimeout(this.linkWatchdog); this.linkWatchdog = null }
+        if (this.statusText === '连接中...' || this.statusText === '请打开手机伴侣 App') {
+          this.statusText = '已连接 HA'
+        }
+        return
+      }
       isConnected((ok) => {
-        if (!ok) this.statusText = '需打开手机伴侣 App'
+        if (!ok && !this.inactive) this.statusText = '请打开手机伴侣 App'
       })
     } catch (e) {}
   },

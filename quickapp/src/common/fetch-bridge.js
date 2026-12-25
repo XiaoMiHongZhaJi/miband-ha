@@ -26,19 +26,22 @@ import { saveConfig } from './config-storage'
 
 const HS_TAG = '__hs__'
 const FETCH_TAG = 'fetch'
-const APP_VER = '2.0.2'
+const APP_VER = '2.0.3'
 
 let connect = null
 let seq = 0
 let linkOpen = false
 let hsDone = false
+let helloAck = false
 let lastError = ''
 let lastRx = ''
 let hsTimer = null
 let helloSent = false
 let configListener = null
+let linkListener = null
 let cfgBuf = { id: '', total: 0, parts: {} }
 const pending = {}
+const waitQueue = []
 // 静默态：不解绑/不轮询/不应答手机 ping，让 Vela 判定应用「不活跃」
 let suspended = false
 let detached = false
@@ -53,6 +56,28 @@ export function diag() {
     err: lastError,
     rx: lastRx.slice(0, 120),
     n: Object.keys(pending).length,
+  }
+}
+
+/** 链路状态快照，供页面按真实连接情况显示状态栏 */
+export function getLinkState() {
+  return {
+    link: linkOpen ? 1 : 0,
+    hs: hsDone ? 1 : 0,
+    hello: helloAck ? 1 : 0,
+    err: lastError,
+    queue: waitQueue.length,
+  }
+}
+
+/** 注册链路状态变化回调：callback({link, hs, hello, err, queue}) */
+export function onLinkChange(cb) {
+  linkListener = cb
+}
+
+function notifyLink() {
+  if (linkListener) {
+    try { linkListener(getLinkState()) } catch (e) {}
   }
 }
 
@@ -166,14 +191,34 @@ function sendHello() {
 }
 
 function startHandshakeLoop() {
-  if (suspended || !linkOpen) return
-  doHandshake()
-  sendHello()
+  if (suspended) return
+  if (linkOpen) {
+    doHandshake()
+    sendHello()
+  }
+  // 即便链路尚未 open 也启动重试，保证亮屏后 onopen 迟来时仍能自动握手
   if (!hsTimer) {
     hsTimer = setInterval(() => {
-      if (hsDone) { clearInterval(hsTimer); hsTimer = null; return }
+      if (suspended || hsDone) { clearInterval(hsTimer); hsTimer = null; return }
       if (linkOpen) doHandshake()
     }, 2500)
+  }
+}
+
+/** 握手完成后再发送排队中的请求，避免「手机已执行、手环端响应丢失」造成按钮卡住 */
+function flushWaitQueue() {
+  if (suspended || !hsDone || waitQueue.length === 0) return
+  const items = waitQueue.splice(0, waitQueue.length)
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i]
+    if (!pending[item.id]) continue
+    const slot = pending[item.id]
+    const sent = sendRaw({ tag: FETCH_TAG, id: item.id, url: item.url, options: item.options })
+    if (!sent) {
+      clearTimeout(slot.timer)
+      delete pending[item.id]
+      slot.reject(new Error('发送失败 ' + lastError))
+    }
   }
 }
 
@@ -259,6 +304,8 @@ function onRawMessage(evt) {
       if (msg.count === 1) sendRaw({ tag: HS_TAG, count: 2 })
       if (hsTimer) { clearInterval(hsTimer); hsTimer = null }
       log('握手完成 (v1)')
+      notifyLink()
+      flushWaitQueue()
     }
     return
   }
@@ -269,7 +316,9 @@ function onRawMessage(evt) {
   }
 
   if (msg.tag === 'hello-ack') {
+    helloAck = true
     log('手机伴侣已确认 hello')
+    notifyLink()
     return
   }
 
@@ -312,14 +361,20 @@ export function init() {
       linkOpen = true
       log('链路 opened')
       startHandshakeLoop()
+      notifyLink()
     }
-    connect.onclose = () => { linkOpen = false; hsDone = false; helloSent = false; setErr('链路 closed') }
-    connect.onerror = (e) => { linkOpen = false; setErr('链路 error code=' + (e && e.code)) }
+    connect.onclose = () => {
+      linkOpen = false; hsDone = false; helloAck = false; helloSent = false
+      setErr('链路 closed'); notifyLink()
+    }
+    connect.onerror = (e) => {
+      linkOpen = false; setErr('链路 error code=' + (e && e.code)); notifyLink()
+    }
     detached = false
     try {
       connect.getReadyState({
         success: (d) => {
-          if (d && d.status === 1) { linkOpen = true; startHandshakeLoop() }
+          if (d && d.status === 1) { linkOpen = true; startHandshakeLoop(); notifyLink() }
         },
         fail: () => {},
       })
@@ -341,6 +396,12 @@ export function suspend() {
     }
     delete pending[keys[i]]
   }
+  while (waitQueue.length > 0) {
+    const item = waitQueue.shift()
+    if (item && item.reject) {
+      try { item.reject(new Error('应用进入静默态')) } catch (e) {}
+    }
+  }
   cfgBuf = { id: '', total: 0, len: 0, parts: {} }
   if (connect && !detached) {
     try {
@@ -353,14 +414,31 @@ export function suspend() {
   }
   linkOpen = false
   hsDone = false
+  helloAck = false
   helloSent = false
   log('已静默：释放互联监听与在途请求')
+  notifyLink()
 }
 
 /** 回到活跃态：重新绑定互联监听并发起握手 */
 export function resume() {
   suspended = false
-  return init()
+  init()
+  startHandshakeLoop()
+  notifyLink()
+  return connect
+}
+
+/** 亮屏后等待握手超时时强制重新发起握手 */
+export function forceHandshake() {
+  if (suspended) return
+  hsDone = false
+  helloAck = false
+  helloSent = false
+  if (hsTimer) { clearInterval(hsTimer); hsTimer = null }
+  init()
+  startHandshakeLoop()
+  notifyLink()
 }
 
 export function isConnected(callback) {
@@ -402,11 +480,17 @@ export function fetchViaBridge(url, options) {
     }, timeout)
 
     pending[id] = { resolve, reject, timer }
-    const sent = sendRaw({ tag: FETCH_TAG, id, url, options: wireOptions })
-    if (!sent) {
-      delete pending[id]
-      clearTimeout(timer)
-      reject(new Error('发送失败 ' + lastError))
+    if (hsDone) {
+      const sent = sendRaw({ tag: FETCH_TAG, id, url, options: wireOptions })
+      if (!sent) {
+        delete pending[id]
+        clearTimeout(timer)
+        reject(new Error('发送失败 ' + lastError))
+      }
+    } else {
+      // 握手尚未完成：先排队，握手完成后统一发出
+      waitQueue.push({ id, url, options: wireOptions, reject })
+      startHandshakeLoop()
     }
   })
 }
