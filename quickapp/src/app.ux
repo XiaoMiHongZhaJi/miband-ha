@@ -1,17 +1,10 @@
 <script>
-import { suspend, resume } from './common/fetch-bridge'
-
+// 注意：不要在 app.ux 里 import ./common/fetch-bridge。
+// aiot build 会把 app.js 与 pages/index/index.js 分开打包，各自引入会生成两份独立的
+// fetch-bridge 模块状态，而 @system.interconnect.instance() 是全局单例，两边互相覆盖
+// onmessage 回调，导致握手成功但页面读到另一份的 hsDone=0，一直显示「连接中...」。
+// 活跃/静默切换统一由唯一页面 pages/index/index.ux 的生命周期负责。
 export default {
   onCreate() {},
-  // 应用级兜底：即便页面 onHide 未触发，后台也立刻停掉互联监听，不进入「后台活跃」
-  onHide() {
-    try { suspend() } catch (e) {}
-  },
-  onShow() {
-    try { resume() } catch (e) {}
-  },
-  onDestroy() {
-    try { suspend() } catch (e) {}
-  },
 }
 </script>

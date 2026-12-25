@@ -297,7 +297,7 @@
 import { BUTTONS, SETTINGS } from '../../common/config'
 import { loadConfig } from '../../common/config-storage'
 import {
-  init as initBridge, isConnected, onConfig, getLinkState, onLinkChange,
+  init as initBridge, onConfig, getLinkState, onLinkChange,
   suspend as suspendBridge, resume as resumeBridge, forceHandshake,
 } from '../../common/fetch-bridge'
 import { setBaseUrl, setBaseAuth, runButton, readButtonState, ping } from '../../common/ha-client'
@@ -957,16 +957,13 @@ export default {
   checkLink() {
     try {
       const st = getLinkState()
+      // 连接状态只以真实握手/通信为准；不再用 getReadyState 的瞬时值覆盖状态栏
       if (st && st.hs) {
         if (this.linkWatchdog) { clearTimeout(this.linkWatchdog); this.linkWatchdog = null }
         if (this.statusText === '连接中...' || this.statusText === '请打开手机伴侣 App') {
           this.statusText = '已连接 HA'
         }
-        return
       }
-      isConnected((ok) => {
-        if (!ok && !this.inactive) this.statusText = '请打开手机伴侣 App'
-      })
     } catch (e) {}
   },
 

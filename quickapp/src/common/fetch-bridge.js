@@ -26,13 +26,14 @@ import { saveConfig } from './config-storage'
 
 const HS_TAG = '__hs__'
 const FETCH_TAG = 'fetch'
-const APP_VER = '2.0.3'
+const APP_VER = '2.0.4'
 
 let connect = null
 let seq = 0
 let linkOpen = false
 let hsDone = false
 let helloAck = false
+let lastRxAt = 0
 let lastError = ''
 let lastRx = ''
 let hsTimer = null
@@ -61,10 +62,12 @@ export function diag() {
 
 /** 链路状态快照，供页面按真实连接情况显示状态栏 */
 export function getLinkState() {
+  const now = Date.now()
   return {
     link: linkOpen ? 1 : 0,
     hs: hsDone ? 1 : 0,
     hello: helloAck ? 1 : 0,
+    rxAgeMs: lastRxAt ? (now - lastRxAt) : -1,
     err: lastError,
     queue: waitQueue.length,
   }
@@ -292,6 +295,7 @@ function onRawMessage(evt) {
   else if (evt && typeof evt.payloadText === 'string') text = evt.payloadText
   if (!text) return
   lastRx = text
+  lastRxAt = Date.now()
 
   let msg
   try { msg = JSON.parse(text) } catch (e) { return }
@@ -444,6 +448,8 @@ export function forceHandshake() {
 export function isConnected(callback) {
   init()
   if (suspended || !connect) { callback && callback(false); return }
+  // 已收到手机伴侣的握手应答即视为连接成功，不被 getReadyState 的瞬时状态覆盖
+  if (hsDone) { callback && callback(true); return }
   try {
     connect.getReadyState({
       success: (data) => callback && callback(data && data.status === 1),
