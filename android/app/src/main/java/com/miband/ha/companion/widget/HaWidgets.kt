@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -37,8 +38,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 桌面小组件：显示「手环按钮」清单中靠前的若干按钮，点击后由手机直接向 HA 发送服务调用。
  *
  * - 提供 2×1 / 4×1 / 2×2 / 4×2 / 4×4 五个 Provider（见文件末尾的子类），共用本类的全部逻辑；
- * - 按尺寸声明的格数固定排布（1 格 = 1 个按钮）：2×1 显示 2 个、4×1 显示 4 个、2×2 显示 4 个、4×2 显示 8 个、4×4 显示 16 个；
- *   不依赖桌面框架差异较大的 AppWidgetOptions 推算格数；单行时仅开关类显示「开 / 关」，隐藏按钮/脚本描述；
+ * - 按桌面格数排布（1 格 = 1 个按钮）：2×1 显示 2 个、4×1 显示 4 个、2×2 显示 4 个、4×2 显示 8 个、4×4 显示 16 个；
+ *   长按拖动边缘改变大小后按钮数会自动增减；单行时仅开关类显示「开 / 关」，隐藏按钮/脚本描述；
  * - 点击后按钮进入「执行中」（蓝色 + “…”），打开或普通动作成功后短暂显示绿色 ✓，
  *   关闭动作直接回到灰色「关」状态，避免与「已打开」混淆。
  *
@@ -50,6 +51,8 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         val cols: Int,
         val rows: Int,
         val showHeader: Boolean,
+        val colWidthDp: Int,
+        val rowHeightDp: Int,
     )
 
     companion object {
@@ -58,6 +61,13 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         private const val EXTRA_INDEX = "button_index"
         private const val DONE_HOLD_MS = 1500L
         private const val PENDING_GUARD_MS = 9500L
+
+        private const val MAX_COLS = 4
+        private const val MAX_ROWS = 6
+        private const val CELL_DP = 70       // Android 桌面单个格子的标准宽度：minWidth = 格数 * 70 - 30
+        private const val CELL_GAP_DP = 30
+        private const val ROOT_PAD_DP = 12   // 根布局左右各 6dp
+        private const val HEADER_DP = 24     // 标题栏 20dp + 下边距 4dp
 
         private const val PHASE_IDLE = 0
         private const val PHASE_BUSY = 1
@@ -134,10 +144,37 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         private fun widgetIds(context: Context, cls: Class<*>): IntArray =
             AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, cls))
 
-        /** 按尺寸声明的格数固定排布（1 格 = 1 个按钮），不依赖各桌面实现不一致的 AppWidgetOptions。 */
-        private fun computeGrid(cls: Class<*>): Grid {
-            val (cols, rows) = DEFAULT_GRID[cls] ?: (2 to 1)
-            return Grid(cols, rows, rows >= 2)
+        private fun dp(context: Context, px: Int): Int =
+            (px / context.resources.displayMetrics.density).toInt()
+
+        private fun cellsOf(sizeDp: Int): Int = (sizeDp + CELL_GAP_DP) / CELL_DP
+
+        /** 按桌面格数计算行列：默认 1 格 = 1 个按钮，拖动改变大小时同步增减。 */
+        private fun computeGrid(context: Context, cls: Class<*>, appWidgetId: Int): Grid {
+            val (defCols, defRows) = DEFAULT_GRID[cls] ?: (2 to 1)
+            val minW = defCols * CELL_DP - CELL_GAP_DP
+            val minH = defRows * CELL_DP - CELL_GAP_DP
+            val opts: Bundle = runCatching {
+                AppWidgetManager.getInstance(context).getAppWidgetOptions(appWidgetId)
+            }.getOrNull() ?: Bundle()
+            val portrait = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+            // 桌面框架约定：竖屏用 MIN_*、横屏用 MAX_*；部分桌面会返回偏小的最小可缩放值，低于声明尺寸则回退
+            val rawW = dp(
+                context,
+                opts.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH),
+            ).takeIf { it > 0 } ?: minW
+            val rawH = dp(
+                context,
+                opts.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
+            ).takeIf { it > 0 } ?: minH
+            val w = if (rawW >= minW * 0.75f) rawW else minW
+            val h = if (rawH >= minH * 0.75f) rawH else minH
+            val cols = cellsOf(w).coerceIn(1, MAX_COLS)
+            val rows = cellsOf(h).coerceIn(1, MAX_ROWS)
+            val showHeader = rows >= 2
+            val contentW = (w - ROOT_PAD_DP).coerceAtLeast(1)
+            val contentH = (h - if (showHeader) HEADER_DP else 0).coerceAtLeast(1)
+            return Grid(cols, rows, showHeader, contentW / cols, contentH / rows)
         }
 
         private fun isOn(b: BandButton): Boolean? {
@@ -149,7 +186,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         /** 渲染单个小组件（仅使用缓存，不做网络请求）。 */
         private fun render(context: Context, cls: Class<*>, appWidgetId: Int) {
             val app = context.applicationContext
-            val grid = computeGrid(cls)
+            val grid = computeGrid(context, cls, appWidgetId)
             val buttons = ConfigStore.getButtons()
             val cfg = ConfigStore.getHaConfig()
             val rv = RemoteViews(app.packageName, R.layout.widget)
@@ -190,9 +227,13 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                 val finished = finishedOf(appWidgetId)
                 // 单行空间有限：开关仍显示「开 / 关」，普通按钮与脚本不显示描述
                 val compact = grid.rows == 1
-                val labelSp = if (compact) 10f else 11f
-                val stateSp = 9f
-                val showDescLine = !compact
+                val labelSp = when {
+                    compact -> 10f
+                    grid.colWidthDp >= 52 -> 12f
+                    else -> 11f
+                }
+                val stateSp = if (compact) 9f else 10f
+                val showDescLine = !compact && grid.rowHeightDp >= 36
 
                 var index = 0
                 while (index < shown) {

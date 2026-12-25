@@ -20,20 +20,16 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:gravity="center"
-        android:includeFontPadding="false"
-        android:lineSpacingExtra="0dp"
         android:singleLine="true"
         android:textColor="@color/widget_btn_text"
-        android:textSize="11sp" />
+        android:textSize="12sp" />
 
     <TextView
         android:id="@+id/widgetItemState"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:includeFontPadding="false"
-        android:lineSpacingExtra="0dp"
         android:singleLine="true"
         android:textColor="@color/widget_btn_state"
-        android:textSize="9sp" />
+        android:textSize="10sp" />
 </LinearLayout>
