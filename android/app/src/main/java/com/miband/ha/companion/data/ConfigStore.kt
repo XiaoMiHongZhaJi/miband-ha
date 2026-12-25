@@ -17,14 +17,25 @@ object ConfigStore {
     @Volatile
     private var prefs: android.content.SharedPreferences? = null
 
+    @Volatile
+    private var context: Context? = null
+
     fun init(context: Context) {
         if (prefs == null) {
-            prefs = context.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            val app = context.applicationContext
+            this.context = app
+            prefs = app.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         }
     }
 
     private fun p(): android.content.SharedPreferences =
         prefs ?: throw IllegalStateException("ConfigStore 未初始化")
+
+    /** 供其它模块获取 Application 上下文（例如通知桌面小组件刷新）。 */
+    fun appContext(): Context {
+        p()
+        return context ?: throw IllegalStateException("ConfigStore 未初始化")
+    }
 
     fun getHaConfig(): HaConfig = HaConfig(
         baseUrl = p().getString(KEY_URL, "") ?: "",

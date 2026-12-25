@@ -48,6 +48,14 @@
                     android:icon="@drawable/ic_delete"
                     android:text="清空" />
             </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnWidgetHint"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="添加桌面小组件" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 

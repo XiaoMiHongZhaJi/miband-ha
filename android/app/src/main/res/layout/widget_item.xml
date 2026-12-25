@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小组件中的单个按钮：宽度按权重平分 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widgetItem"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_margin="2dp"
+    android:layout_weight="1"
+    android:background="@drawable/bg_widget_btn_off"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingLeft="2dp"
+    android:paddingTop="0dp"
+    android:paddingRight="2dp"
+    android:paddingBottom="0dp">
+
+    <TextView
+        android:id="@+id/widgetItemLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:singleLine="true"
+        android:textColor="@color/widget_btn_text"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/widgetItemState"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:singleLine="true"
+        android:textColor="@color/widget_btn_state"
+        android:textSize="10sp" />
+
+    <!-- 执行中的进度动画（与手环端蓝色推进对应） -->
+    <ProgressBar
+        android:id="@+id/widgetItemProgress"
+        style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:indeterminate="true"
+        android:visibility="gone" />
+</LinearLayout>

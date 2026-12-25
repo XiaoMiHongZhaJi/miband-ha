@@ -4,4 +4,14 @@
     <color name="status_bar">#14161C</color>
     <color name="nav_bar">#14161C</color>
     <color name="status_row_ripple">#24FFFFFF</color>
+
+    <!-- 桌面小组件（深色） -->
+    <color name="widget_bg">#1B1F27</color>
+    <color name="widget_title">#9AA4B2</color>
+    <color name="widget_btn_off_bg">#262B35</color>
+    <color name="widget_btn_stroke">#333A47</color>
+    <color name="widget_btn_on_bg">#1F4D35</color>
+    <color name="widget_btn_on_stroke">#2F7A52</color>
+    <color name="widget_btn_text">#E6EAF0</color>
+    <color name="widget_btn_state">#9AA4B2</color>
 </resources>

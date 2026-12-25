@@ -11,6 +11,7 @@ import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.miband.ha.companion.bridge.BridgeRepository
+import com.miband.ha.companion.R
 import com.miband.ha.companion.data.ConfigStore
 import com.miband.ha.companion.data.LogStore
 import com.miband.ha.companion.databinding.FragmentButtonsBinding
@@ -51,6 +52,13 @@ class ButtonsFragment : Fragment() {
                 }
                 .show()
         }
+        b.btnWidgetHint.setOnClickListener {
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.widget_hint_title)
+                .setMessage(getString(R.string.widget_hint_message))
+                .setPositiveButton("知道了", null)
+                .show()
+        }
         BridgeRepository.buttons.observe(viewLifecycleOwner) { render(it) }
     }
 
@@ -61,7 +69,8 @@ class ButtonsFragment : Fragment() {
         val ts = ConfigStore.getLastSyncAt()
         val lastSync = if (ts == 0L) "从未同步" else
             java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ts))
-        b.txtButtonsSummary.text = "已选 ${list.size} / 48 个按钮 · 手环共 $pages 页 · 上次同步：$lastSync"
+        b.txtButtonsSummary.text = "已选 ${list.size} / 48 个按钮 · 手环共 $pages 页 · 上次同步：$lastSync" +
+            "\n桌面小组件按顺序显示前 N 个按钮（N 取决于小组件大小）"
     }
 
     private fun save(list: MutableList<com.miband.ha.companion.BandButton>) {

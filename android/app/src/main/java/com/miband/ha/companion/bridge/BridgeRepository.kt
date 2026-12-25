@@ -1,12 +1,14 @@
 package com.miband.ha.companion.bridge
 
 import androidx.lifecycle.MutableLiveData
+import android.content.Context
 import com.miband.ha.companion.BandButton
 import com.miband.ha.companion.BridgeState
 import com.miband.ha.companion.HaConfig
 import com.miband.ha.companion.data.ConfigStore
 import com.miband.ha.companion.data.LogStore
 import com.miband.ha.companion.ha.HaApi
+import com.miband.ha.companion.widget.BaseHaWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -93,6 +95,7 @@ object BridgeRepository {
         ConfigStore.saveHaConfig(normalized)
         haConfig.postValue(normalized)
         LogStore.i("配置", "HA 配置已保存：${normalized.baseUrl}")
+        BaseHaWidgetProvider.requestUpdateAll(appContext())
     }
 
     fun saveButtons(list: List<BandButton>) {
@@ -100,5 +103,9 @@ object BridgeRepository {
         ConfigStore.saveButtons(copy)
         buttons.postValue(copy)
         update { it.copy(buttonCount = copy.size) }
+        BaseHaWidgetProvider.requestUpdateAll(appContext())
     }
+
+    /** ConfigStore 持有的 Application 上下文，用于通知桌面小组件刷新。 */
+    private fun appContext(): Context = ConfigStore.appContext()
 }
