@@ -40,8 +40,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - 提供 2×1 / 4×1 / 2×2 / 4×2 / 4×4 五个 Provider（见文件末尾的子类），共用本类的全部逻辑；
  * - 按桌面格数排布（1 格 = 1 个按钮）：2×1 显示 2 个、4×1 显示 4 个、2×2 显示 4 个、4×2 显示 8 个、4×4 显示 16 个；
  *   长按拖动边缘改变大小后按钮数会自动增减；单行时仅开关类显示「开 / 关」，隐藏按钮/脚本描述；
- * - 点击后按钮进入「执行中」（蓝色 + “…”），打开或普通动作成功后短暂显示绿色 ✓，
- *   关闭动作直接回到灰色「关」状态，避免与「已打开」混淆。
+ * - 点击后按钮进入「执行中」（蓝色 + “…”，至少 300ms），打开或普通动作成功后短暂显示绿色 ✓，
+ *   关闭动作显示中性灰 ✓，避免与「已打开」混淆。
  *
  * 注意：桌面框架按「组件名」管理小组件，每种尺寸必须是一个独立的子类，否则其余尺寸的实例查不到。
  */
@@ -59,6 +59,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         private const val ACTION_RUN = "com.miband.ha.action.WIDGET_RUN"
         private const val ACTION_REFRESH = "com.miband.ha.action.WIDGET_REFRESH"
         private const val EXTRA_INDEX = "button_index"
+        private const val BUSY_MIN_MS = 300L   // 保证按下后的蓝色执行态至少可见 300ms
         private const val DONE_HOLD_MS = 1500L
         private const val PENDING_GUARD_MS = 9500L
 
@@ -72,6 +73,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         private const val PHASE_IDLE = 0
         private const val PHASE_BUSY = 1
         private const val PHASE_DONE = 2
+        private const val PHASE_DONE_OFF = 3
 
         /** 全部尺寸对应的 Provider 类，刷新时逐个通知 */
         private val PROVIDERS: List<Class<out BaseHaWidgetProvider>> = listOf(
@@ -98,18 +100,26 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         /** 各小组件上「执行中」与「执行成功」的按钮序号，允许同时执行多个按钮 */
         private val busyIndex = ConcurrentHashMap<Int, MutableSet<Int>>()
         private val doneIndex = ConcurrentHashMap<Int, MutableSet<Int>>()
+        private val doneOffIndex = ConcurrentHashMap<Int, MutableSet<Int>>()
 
         private fun runningOf(appWidgetId: Int): Set<Int> = busyIndex[appWidgetId] ?: emptySet()
         private fun finishedOf(appWidgetId: Int): Set<Int> = doneIndex[appWidgetId] ?: emptySet()
+        private fun finishedOffOf(appWidgetId: Int): Set<Int> = doneOffIndex[appWidgetId] ?: emptySet()
 
         private fun markBusy(appWidgetId: Int, index: Int) {
             busyIndex.getOrPut(appWidgetId) { ConcurrentHashMap.newKeySet() }.add(index)
             doneIndex[appWidgetId]?.remove(index)
+            doneOffIndex[appWidgetId]?.remove(index)
         }
 
-        private fun markDone(appWidgetId: Int, index: Int) {
+        private fun markDone(appWidgetId: Int, index: Int, off: Boolean = false) {
             busyIndex[appWidgetId]?.remove(index)
             doneIndex.getOrPut(appWidgetId) { ConcurrentHashMap.newKeySet() }.add(index)
+            if (off) {
+                doneOffIndex.getOrPut(appWidgetId) { ConcurrentHashMap.newKeySet() }.add(index)
+            } else {
+                doneOffIndex[appWidgetId]?.remove(index)
+            }
         }
 
         /** 顶部状态行文字，与手环端的顶部提示对应 */
@@ -225,6 +235,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                 val shown = minOf(grid.cols * grid.rows, buttons.size)
                 val running = runningOf(appWidgetId)
                 val finished = finishedOf(appWidgetId)
+                val finishedOff = finishedOffOf(appWidgetId)
                 // 单行空间有限：开关仍显示「开 / 关」，普通按钮与脚本不显示描述
                 val compact = grid.rows == 1
                 val labelSp = when {
@@ -248,7 +259,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                         }
                         row.addView(
                             R.id.widgetRow,
-                            buildItem(app, cls, appWidgetId, index, buttons[index], running, finished, labelSp, stateSp, showDescLine),
+                            buildItem(app, cls, appWidgetId, index, buttons[index], running, finished, finishedOff, labelSp, stateSp, showDescLine),
                         )
                         index++
                     }
@@ -267,6 +278,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
             b: BandButton,
             running: Set<Int>,
             finished: Set<Int>,
+            finishedOff: Set<Int>,
             labelSp: Float,
             stateSp: Float,
             showDescLine: Boolean,
@@ -274,18 +286,20 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
             val item = RemoteViews(app.packageName, R.layout.widget_item)
             val phase = when (index) {
                 in running -> PHASE_BUSY
-                in finished -> PHASE_DONE
+                in finished -> if (index in finishedOff) PHASE_DONE_OFF else PHASE_DONE
                 else -> PHASE_IDLE
             }
             val on = isOn(b) == true
             val (bg, inverse) = when (phase) {
                 PHASE_BUSY -> R.drawable.bg_widget_btn_busy to true
                 PHASE_DONE -> R.drawable.bg_widget_btn_done to true
+                PHASE_DONE_OFF -> R.drawable.bg_widget_btn_done_off to true
                 else -> (if (on) R.drawable.bg_widget_btn_on else R.drawable.bg_widget_btn_off) to false
             }
             item.setInt(R.id.widgetItem, "setBackgroundResource", bg)
 
-            item.setTextViewText(R.id.widgetItemLabel, if (phase == PHASE_DONE) "✓ ${b.label}" else b.label)
+            val done = phase == PHASE_DONE || phase == PHASE_DONE_OFF
+            item.setTextViewText(R.id.widgetItemLabel, if (done) "✓ ${b.label}" else b.label)
             item.setTextColor(
                 R.id.widgetItemLabel,
                 app.getColor(if (inverse) R.color.widget_btn_text_inverse else R.color.widget_btn_text),
@@ -399,8 +413,10 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                     .getOrElse { HaApi.ApiResult(false, 0, "", it.message ?: "请求异常") }
                 val ok = r.ok && r.status in 200..299
                 val reason = r.error.ifBlank { "HTTP ${r.status}" }
-                // 关闭类操作不套用绿色 ✓（容易被误看成「已打开」），直接回到灰色「关」状态
+                // 关闭类操作用中性灰 ✓（区别于打开成功的绿色），先等待最短执行态时长
                 val turnedOff = ok && b.state != null && wasOn != false
+                val busyRemain = BUSY_MIN_MS - (SystemClock.elapsedRealtime() - started)
+                if (busyRemain > 0) delay(busyRemain)
 
                 withContext(Dispatchers.Main) {
                     if (ok) {
@@ -410,7 +426,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                                 spec.entityId to if (wasOn == false) spec.onValue.ifBlank { "on" } else spec.offValue.ifBlank { "off" }
                                 )
                         }
-                        if (turnedOff) busyIndex[appWidgetId]?.remove(index) else markDone(appWidgetId, index)
+                        markDone(appWidgetId, index, off = turnedOff)
                         statusText = app.getString(R.string.widget_status_ok)
                     } else {
                         busyIndex[appWidgetId]?.remove(index)
@@ -427,14 +443,11 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                 }
 
                 // 短暂保留成功样式后恢复默认，再拉取一次真实状态
-                val hold = when {
-                    ok && !turnedOff -> DONE_HOLD_MS - (SystemClock.elapsedRealtime() - started)
-                    ok -> 400L
-                    else -> 0L
-                }
-                if (hold > 0) delay(hold)
+                val hold = DONE_HOLD_MS - (SystemClock.elapsedRealtime() - started)
+                if (ok && hold > 0) delay(hold)
                 withContext(Dispatchers.Main) {
                     doneIndex[appWidgetId]?.remove(index)
+                    doneOffIndex[appWidgetId]?.remove(index)
                     if (runningOf(appWidgetId).isEmpty()) statusText = ""
                     renderAll(app)
                 }
@@ -490,6 +503,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         for (id in appWidgetIds) {
             busyIndex.remove(id)
             doneIndex.remove(id)
+            doneOffIndex.remove(id)
         }
     }
 }

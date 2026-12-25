@@ -31,6 +31,7 @@
     <color name="widget_btn_on_stroke">#7CC79A</color>
     <color name="widget_btn_busy_bg">#2563EB</color>
     <color name="widget_btn_done_bg">#16A34A</color>
+    <color name="widget_btn_done_off_bg">#64748B</color>
     <color name="widget_btn_text">#1F2430</color>
     <color name="widget_btn_text_inverse">#FFFFFF</color>
     <color name="widget_btn_state">#6B7482</color>
