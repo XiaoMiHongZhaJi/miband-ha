@@ -15,13 +15,15 @@
     <string name="widget_preview_label">客厅灯</string>
     <string name="widget_preview_state">开</string>
     <string name="widget_2x1_label">HA 腕控 2×1</string>
+    <string name="widget_4x1_label">HA 腕控 4×1</string>
     <string name="widget_2x2_label">HA 腕控 2×2</string>
     <string name="widget_4x2_label">HA 腕控 4×2</string>
     <string name="widget_4x4_label">HA 腕控 4×4</string>
-    <string name="widget_2x1_desc">显示手环按钮清单中靠前的 2 个按钮，可拖动边缘改变大小</string>
-    <string name="widget_2x2_desc">显示手环按钮清单中靠前的 4 个按钮，可拖动边缘改变大小</string>
-    <string name="widget_4x2_desc">显示手环按钮清单中靠前的 8 个按钮，可拖动边缘改变大小</string>
-    <string name="widget_4x4_desc">显示手环按钮清单中靠前的 24 个按钮，可拖动边缘改变大小</string>
+    <string name="widget_2x1_desc">一行显示 4 个按钮，可拖动边缘改变大小</string>
+    <string name="widget_4x1_desc">一行显示 4 个按钮（宽屏排布），可拖动边缘改变大小</string>
+    <string name="widget_2x2_desc">显示靠前的 8 个按钮（4 列 × 2 行），可拖动边缘改变大小</string>
+    <string name="widget_4x2_desc">显示靠前的 8 个按钮（4 列 × 2 行），可拖动边缘改变大小</string>
+    <string name="widget_4x4_desc">显示靠前的 24 个按钮（4 列 × 6 行），可拖动边缘改变大小</string>
     <string name="widget_empty_no_buttons">还没有按钮\n点击打开 App 添加</string>
     <string name="widget_empty_no_ha">请先打开 App 配置\nHA 地址与令牌</string>
     <string name="widget_toast_running">正在执行：%1$s</string>
@@ -30,6 +32,6 @@
     <string name="widget_status_ok">执行成功</string>
     <string name="widget_status_fail">失败：%1$s</string>
     <string name="widget_hint_title">添加桌面小组件</string>
-    <string name="widget_hint_message">长按手机桌面空白处 → 选择「小部件 / 添加工具」→ 找到「HA 腕控」，提供 2×1、2×2、4×2、4×4 四种尺寸：\n\n· 2×1：显示前 2 个按钮\n· 2×2：显示前 4 个按钮\n· 4×2：显示前 8 个按钮\n· 4×4：显示前 24 个按钮\n\n添加后长按小组件并拖动边缘即可改变大小，显示的按钮数量会随尺寸自动增减（最多 4 列 × 6 行）。小组件显示的是「手环按钮」清单中排在最前面的按钮，点击后直接由手机向 HA 发送指令，无需手环参与。</string>
+    <string name="widget_hint_message">长按手机桌面空白处 → 选择「小部件 / 添加工具」→ 找到「HA 腕控」，提供 2×1、4×1、2×2、4×2、4×4 五种尺寸，每行固定 4 个按钮：\n\n· 2×1 / 4×1：一行 4 个按钮\n· 2×2 / 4×2：4 列 × 2 行，共 8 个按钮\n· 4×4：4 列 × 6 行，共 24 个按钮\n\n添加后长按小组件并拖动边缘即可改变大小，显示的按钮数量会随尺寸自动增减（最多 4 列 × 6 行）。小组件显示的是「手环按钮」清单中排在最前面的按钮，点击后直接由手机向 HA 发送指令，无需手环参与。</string>
     <string name="widget_unconfigured">请先打开 App 配置 HA 地址与令牌</string>
 </resources>

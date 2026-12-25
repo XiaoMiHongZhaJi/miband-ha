@@ -37,9 +37,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * 桌面小组件：显示「手环按钮」清单中靠前的若干按钮，点击后由手机直接向 HA 发送服务调用。
  *
- * - 提供 2×1 / 2×2 / 4×2 / 4×4 四个 Provider（见文件末尾的子类），共用本类的全部逻辑；
- * - 行列数按小组件的**实际尺寸**计算，长按拖动边缘改变大小后显示的按钮数会自动增减；
- * - 点击后按钮进入「执行中」（蓝色 + 进度条），成功后短暂显示 ✓，再恢复默认样式；
+ * - 提供 2×1 / 4×1 / 2×2 / 4×2 / 4×4 五个 Provider（见文件末尾的子类），共用本类的全部逻辑；
+ * - 行列数按小组件的**实际尺寸**计算，一行固定最多 4 个按钮，长按拖动边缘改变大小后显示的按钮数会自动增减；
+ * - 点击后按钮进入「执行中」（蓝色 + “…”），成功后短暂显示 ✓，再恢复默认样式；
  *   开关类按钮按 HA 实时状态显示开 / 关。
  *
  * 注意：桌面框架按「组件名」管理小组件，每种尺寸必须是一个独立的子类，否则其余尺寸的实例查不到。
@@ -63,7 +63,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
 
         private const val MAX_COLS = 4
         private const val MAX_ROWS = 6
-        private const val MIN_COL_DP = 44
+        private const val MIN_COL_DP = 24    // 最小宽度（110dp）下也能排下 4 列
         private const val MIN_ROW_DP = 34
         private const val ROOT_PAD_DP = 12   // 根布局左右各 6dp
         private const val HEADER_DP = 24     // 标题栏 20dp + 下边距 4dp
@@ -75,6 +75,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         /** 全部尺寸对应的 Provider 类，刷新时逐个通知 */
         private val PROVIDERS: List<Class<out BaseHaWidgetProvider>> = listOf(
             HaWidget2x1::class.java,
+            HaWidget4x1::class.java,
             HaWidget2x2::class.java,
             HaWidget4x2::class.java,
             HaWidget4x4::class.java,
@@ -142,14 +143,15 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                 AppWidgetManager.getInstance(context).getAppWidgetOptions(appWidgetId)
             }.getOrNull() ?: Bundle()
             val portrait = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+            // 桌面框架约定：竖屏用 MIN_*、横屏用 MAX_*；混用会把单行小组件误判成多行
             val w = dp(
                 context,
                 opts.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH),
             ).takeIf { it > 0 } ?: 250
             val h = dp(
                 context,
-                opts.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
-            ).takeIf { it > 0 } ?: 110
+                opts.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
+            ).takeIf { it > 0 } ?: 40
             val contentW = (w - ROOT_PAD_DP).coerceAtLeast(1)
             val contentH = (h - ROOT_PAD_DP).coerceAtLeast(1)
             val cols = (contentW / MIN_COL_DP).coerceIn(1, MAX_COLS)
@@ -207,8 +209,12 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
                 val shown = minOf(grid.cols * grid.rows, buttons.size)
                 val running = runningOf(appWidgetId)
                 val finished = finishedOf(appWidgetId)
-                val labelSp = if (grid.colWidthDp >= 64) 12f else 11f
-                val showStateLine = grid.rowHeightDp >= 40
+                val labelSp = when {
+                    grid.colWidthDp >= 52 -> 12f
+                    grid.colWidthDp >= 36 -> 11f
+                    else -> 10f
+                }
+                val showStateLine = grid.rowHeightDp >= 36
 
                 var index = 0
                 while (index < shown) {
@@ -266,21 +272,28 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
             )
             item.setTextViewTextSize(R.id.widgetItemLabel, TypedValue.COMPLEX_UNIT_SP, labelSp)
 
-            val stateVisible = phase == PHASE_IDLE && showStateLine
+            // 执行中用「…」提示，替代原先会在按钮中间闪现的横向进度条
+            val stateVisible = phase == PHASE_BUSY || (phase == PHASE_IDLE && showStateLine)
             item.setViewVisibility(R.id.widgetItemState, if (stateVisible) View.VISIBLE else View.GONE)
             if (stateVisible) {
-                val text = if (b.kind == "toggle") {
-                    when (isOn(b)) {
-                        true -> "开"
-                        false -> "关"
-                        null -> "…"
+                val text = when (phase) {
+                    PHASE_BUSY -> "…"
+                    else -> if (b.kind == "toggle") {
+                        when (isOn(b)) {
+                            true -> "开"
+                            false -> "关"
+                            null -> "…"
+                        }
+                    } else {
+                        EntityCatalog.domainLabel(b.call.domain)
                     }
-                } else {
-                    EntityCatalog.domainLabel(b.call.domain)
                 }
                 item.setTextViewText(R.id.widgetItemState, text)
+                item.setTextColor(
+                    R.id.widgetItemState,
+                    app.getColor(if (phase == PHASE_BUSY) R.color.widget_btn_text_inverse else R.color.widget_btn_state),
+                )
             }
-            item.setViewVisibility(R.id.widgetItemProgress, if (phase == PHASE_BUSY) View.VISIBLE else View.GONE)
 
             val intent = Intent(app, cls)
                 .setAction(ACTION_RUN)
@@ -451,6 +464,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
 }
 
 class HaWidget2x1 : BaseHaWidgetProvider()
+class HaWidget4x1 : BaseHaWidgetProvider()
 class HaWidget2x2 : BaseHaWidgetProvider()
 class HaWidget4x2 : BaseHaWidgetProvider()
 class HaWidget4x4 : BaseHaWidgetProvider()

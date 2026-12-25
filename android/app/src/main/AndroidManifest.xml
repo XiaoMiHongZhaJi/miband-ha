@@ -51,7 +51,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- 桌面小组件：四种尺寸共用同一个 Provider，行列数按实际大小自适应 -->
+        <!-- 桌面小组件：五种尺寸共用同一套逻辑，一行 4 个按钮，行数按实际大小自适应 -->
         <receiver
             android:name=".widget.HaWidget2x1"
             android:exported="false">
@@ -61,6 +61,16 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_2x1" />
+        </receiver>
+        <receiver
+            android:name=".widget.HaWidget4x1"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_4x1" />
         </receiver>
         <receiver
             android:name=".widget.HaWidget2x2"

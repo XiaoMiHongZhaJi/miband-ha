@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 单行小部件选择列表中的静态预览（API 31+）：一行 4 个按钮 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_widget"
+    android:orientation="horizontal"
+    android:padding="6dp">
+
+    <include layout="@layout/widget_preview_item" />
+
+    <include layout="@layout/widget_preview_item" />
+
+    <include layout="@layout/widget_preview_item" />
+
+    <include layout="@layout/widget_preview_item" />
+</LinearLayout>
