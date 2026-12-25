@@ -1,6 +1,17 @@
 <script>
+import { suspend, resume } from './common/fetch-bridge'
+
 export default {
   onCreate() {},
-  onDestroy() {},
+  // 应用级兜底：即便页面 onHide 未触发，后台也立刻停掉互联监听，不进入「后台活跃」
+  onHide() {
+    try { suspend() } catch (e) {}
+  },
+  onShow() {
+    try { resume() } catch (e) {}
+  },
+  onDestroy() {
+    try { suspend() } catch (e) {}
+  },
 }
 </script>

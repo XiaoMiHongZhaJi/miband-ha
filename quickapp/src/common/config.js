@@ -23,10 +23,17 @@ export const HA = {
 }
 
 export const SETTINGS = {
-  stateRefreshMs: 15000,
+  stateRefreshMs: 15000,   // 前台开关状态刷新周期；设 0 可关闭轮询
   requestTimeoutMs: 8000,
   toastMs: 1200,
   storageKey: 'ha_dyn_cfg',
+  // 无操作多久进入「静默态」：释放所有周期定时器与互联监听并结束应用生命周期。
+  // 略早于手环系统「灭屏后 10 秒无操作自动返回表盘」，避免被识别为「后台活跃」。
+  idleExitMs: 8000,
+  // 前台链路检查周期（仅前台活跃态运行）
+  linkCheckMs: 5000,
+  // 应用退到后台（onHide）时是否直接结束应用；false 则只停轮询保持可被快速唤起
+  exitOnHide: true,
 }
 
 // 手机尚未下发配置时的默认按钮（留空表示引导用户在手机端挑选）

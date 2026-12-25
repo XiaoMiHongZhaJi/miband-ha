@@ -26,7 +26,7 @@ import { saveConfig } from './config-storage'
 
 const HS_TAG = '__hs__'
 const FETCH_TAG = 'fetch'
-const APP_VER = '2.0.1'
+const APP_VER = '2.0.2'
 
 let connect = null
 let seq = 0
@@ -39,6 +39,9 @@ let helloSent = false
 let configListener = null
 let cfgBuf = { id: '', total: 0, parts: {} }
 const pending = {}
+// 静默态：不解绑/不轮询/不应答手机 ping，让 Vela 判定应用「不活跃」
+let suspended = false
+let detached = false
 
 function log(s) { try { console.log('[FetchBridge] ' + s) } catch (e) {} }
 function setErr(s) { lastError = String(s == null ? '' : s).slice(0, 200); log('ERR ' + lastError) }
@@ -128,6 +131,7 @@ function decodeBody(resp) {
 /* ------------------------------ 连接管理 ------------------------------ */
 
 function sendRaw(obj) {
+  if (suspended) return false
   if (!connect) { setErr('无 interconnect 实例'); return false }
   let payload = obj
   if (typeof obj === 'string') {
@@ -162,7 +166,7 @@ function sendHello() {
 }
 
 function startHandshakeLoop() {
-  if (!linkOpen) return
+  if (suspended || !linkOpen) return
   doHandshake()
   sendHello()
   if (!hsTimer) {
@@ -236,6 +240,7 @@ function handleConfigMessage(msg) {
 }
 
 function onRawMessage(evt) {
+  if (suspended) return
   let text = ''
   if (typeof evt === 'string') text = evt
   else if (evt && typeof evt.data === 'string') text = evt.data
@@ -291,36 +296,76 @@ function onRawMessage(evt) {
 }
 
 export function init() {
-  if (connect) return connect
-  try {
-    connect = interconnect.instance()
-  } catch (e) {
-    setErr('instance 失败 ' + (e && e.message))
-    return null
+  if (suspended) return null
+  if (!connect) {
+    try {
+      connect = interconnect.instance()
+    } catch (e) {
+      setErr('instance 失败 ' + (e && e.message))
+      return null
+    }
+    detached = true
   }
-  connect.onmessage = onRawMessage
-  connect.onopen = () => {
-    linkOpen = true
-    log('链路 opened')
-    startHandshakeLoop()
+  if (detached) {
+    connect.onmessage = onRawMessage
+    connect.onopen = () => {
+      linkOpen = true
+      log('链路 opened')
+      startHandshakeLoop()
+    }
+    connect.onclose = () => { linkOpen = false; hsDone = false; helloSent = false; setErr('链路 closed') }
+    connect.onerror = (e) => { linkOpen = false; setErr('链路 error code=' + (e && e.code)) }
+    detached = false
+    try {
+      connect.getReadyState({
+        success: (d) => {
+          if (d && d.status === 1) { linkOpen = true; startHandshakeLoop() }
+        },
+        fail: () => {},
+      })
+    } catch (e) {}
   }
-  connect.onclose = () => { linkOpen = false; hsDone = false; helloSent = false; setErr('链路 closed') }
-  connect.onerror = (e) => { linkOpen = false; setErr('链路 error code=' + (e && e.code)) }
-
-  try {
-    connect.getReadyState({
-      success: (d) => {
-        if (d && d.status === 1) { linkOpen = true; startHandshakeLoop() }
-      },
-      fail: () => {},
-    })
-  } catch (e) {}
   return connect
+}
+
+/** 进入静默态：停止一切互联定时任务、解绑消息监听、清理在途请求，不再让系统判定为「后台活跃」 */
+export function suspend() {
+  suspended = true
+  if (hsTimer) { clearInterval(hsTimer); hsTimer = null }
+  const keys = Object.keys(pending)
+  for (let i = 0; i < keys.length; i += 1) {
+    const slot = pending[keys[i]]
+    if (slot && slot.timer) clearTimeout(slot.timer)
+    if (slot && slot.reject) {
+      try { slot.reject(new Error('应用进入静默态')) } catch (e) {}
+    }
+    delete pending[keys[i]]
+  }
+  cfgBuf = { id: '', total: 0, len: 0, parts: {} }
+  if (connect && !detached) {
+    try {
+      connect.onmessage = null
+      connect.onopen = null
+      connect.onclose = null
+      connect.onerror = null
+    } catch (e) {}
+    detached = true
+  }
+  linkOpen = false
+  hsDone = false
+  helloSent = false
+  log('已静默：释放互联监听与在途请求')
+}
+
+/** 回到活跃态：重新绑定互联监听并发起握手 */
+export function resume() {
+  suspended = false
+  return init()
 }
 
 export function isConnected(callback) {
   init()
-  if (!connect) { callback && callback(false); return }
+  if (suspended || !connect) { callback && callback(false); return }
   try {
     connect.getReadyState({
       success: (data) => callback && callback(data && data.status === 1),
@@ -333,7 +378,7 @@ export function isConnected(callback) {
 
 export function fetchViaBridge(url, options) {
   init()
-  if (!connect) {
+  if (suspended || !connect) {
     return new Promise((resolve, reject) => { reject(new Error('interconnect 不可用')) })
   }
   const id = nextId()

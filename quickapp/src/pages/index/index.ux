@@ -258,15 +258,20 @@
 <script>
 import { BUTTONS, SETTINGS } from '../../common/config'
 import { loadConfig } from '../../common/config-storage'
-import { init as initBridge, isConnected, onConfig } from '../../common/fetch-bridge'
+import {
+  init as initBridge, isConnected, onConfig,
+  suspend as suspendBridge, resume as resumeBridge,
+} from '../../common/fetch-bridge'
 import { setBaseUrl, setBaseAuth, runButton, readButtonState, ping } from '../../common/ha-client'
 import vibrator from '@system.vibrator'
+import router from '@system.router'
 
 const SLOTS_PER_PAGE = 6
 const MAX_PAGES = 8
 const ANIM_MS = 800           // 推进动画时长
 const RESTORE_MS = 2500       // 执行成功后 恢复默认颜色与图标
-const IDLE_EXIT_MS = 20000    // 无操作 自动退出
+const IDLE_EXIT_MS = SETTINGS.idleExitMs || 10000  // 无操作进入静默态并退出
+const LINK_CHECK_MS = SETTINGS.linkCheckMs || 5000 // 仅前台活跃态轮询链路
 const IDLE_ICON = '▶'
 const DONE_ICON = '✔'
 const ACTION_ICON = '执行中...'
@@ -328,6 +333,8 @@ export default {
     linkTimer: null,
     timers: [],
     btns: [],
+    loopsRunning: false,
+    inactive: false,
   },
 
   onInit() {
@@ -404,30 +411,56 @@ export default {
   },
 
   onShow() {
-    this.resetIdle()
+    this.resumeLoops()
   },
 
   onReady() {
-    this.resetIdle()
-    if (!ensureBridge()) {
-      this.statusText = '蓝牙模块不可用'
-      return
-    }
-    this.statusText = '连接中...'
-    this.checkLink()
-    try {
-      this.pingHA()
-      this.refreshStates()
-      this.linkTimer = setInterval(() => this.checkLink(), 5000)
-      if (SETTINGS.stateRefreshMs > 0) {
-        this.refreshTimer = setInterval(() => this.refreshStates(), SETTINGS.stateRefreshMs)
-      }
-    } catch (e) {
-      this.statusText = '初始化异常'
-    }
+    this.resumeLoops()
+  },
+
+  // 应用退到后台/灭屏：立刻释放全部活跃源，让系统「灭屏后 10 秒无操作返回表盘」能生效
+  onHide() {
+    this.stopLoops()
+    if (SETTINGS.exitOnHide !== false) this.exitApp()
   },
 
   onDestroy() {
+    this.stopLoops()
+  },
+
+  /** 进入活跃态：恢复互联监听、启动前台轮询并重新计时空闲退出 */
+  resumeLoops() {
+    if (this.loopsRunning) {
+      this.resetIdle()
+      return
+    }
+    this.loopsRunning = true
+    this.inactive = false
+    try { resumeBridge() } catch (e) {}
+    bridgeReady = true
+    if (!ensureBridge()) {
+      this.statusText = '蓝牙模块不可用'
+    } else {
+      this.statusText = '连接中...'
+      this.checkLink()
+      try {
+        this.pingHA()
+        this.refreshStates()
+        this.linkTimer = setInterval(() => this.checkLink(), LINK_CHECK_MS)
+        if (SETTINGS.stateRefreshMs > 0) {
+          this.refreshTimer = setInterval(() => this.refreshStates(), SETTINGS.stateRefreshMs)
+        }
+      } catch (e) {
+        this.statusText = '初始化异常'
+      }
+    }
+    this.resetIdle()
+  },
+
+  /** 进入静默态：清掉所有周期定时器、取消在途请求并解绑互联监听，不留后台活跃源 */
+  stopLoops() {
+    this.loopsRunning = false
+    this.inactive = true
     try {
       if (this.refreshTimer) { clearInterval(this.refreshTimer); this.refreshTimer = null }
       if (this.linkTimer) { clearInterval(this.linkTimer); this.linkTimer = null }
@@ -439,8 +472,13 @@ export default {
       }
       this.btns.forEach((b) => {
         if (b.restoreTimer) { clearTimeout(b.restoreTimer); b.restoreTimer = null }
+        b.busy = false
+        b.phase = 'idle'
+        b.progClass = ''
       })
     } catch (e) {}
+    try { suspendBridge() } catch (e) {}
+    bridgeReady = false
   },
 
   schedule(fn, ms) {
@@ -455,29 +493,34 @@ export default {
     return id
   },
 
-  // 无操作 1 分钟自动退出；任何触摸/滑动/点击都会重新计时
+  // 无操作 IDLE_EXIT_MS 后进入静默态并退出；任何触摸/滑动/点击都会重新计时
   resetIdle() {
+    if (this.inactive) return
     try {
       if (this.idleTimer) clearTimeout(this.idleTimer)
       this.idleTimer = setTimeout(() => {
         this.idleTimer = null
-        this.exitApp()
+        this.enterInactive()
       }, IDLE_EXIT_MS)
     } catch (e) {}
   },
 
+  /** 唯一的「 inactive 」入口：先释放活跃源，再结束应用生命周期 */
+  enterInactive() {
+    this.stopLoops()
+    this.exitApp()
+  },
+
   // 手环系统返回手势/按键兜底：直接退出应用
   onBackPress() {
-    this.resetIdle()
-    this.exitApp()
+    this.enterInactive()
     return true
   },
 
   // 主退出入口：长按标题退出。横向滑动全部用于循环翻页，不与退出冲突。
   onTitleLongPress() {
-    this.resetIdle()
     safeVibrate()
-    this.exitApp()
+    this.enterInactive()
   },
 
   // 双击标题也可退出（400ms 内连续点两次）
@@ -487,18 +530,27 @@ export default {
     if (now - this.lastTitleTapAt < 400) {
       this.lastTitleTapAt = 0
       safeVibrate()
-      this.exitApp()
+      this.enterInactive()
       return
     }
     this.lastTitleTapAt = now
   },
 
   exitApp() {
+    this.stopLoops()
     try {
       if (this.$app && typeof this.$app.exit === 'function') {
         this.$app.exit()
+        return
       }
-    } catch (e) {}
+      if (this.$page && typeof this.$page.finish === 'function') {
+        this.$page.finish()
+        return
+      }
+      router.back()
+    } catch (e) {
+      try { router.back() } catch (e2) {}
+    }
   },
 
   renderDots() {
@@ -690,7 +742,7 @@ export default {
       // 底部上滑退出：起点在屏幕下方 90px 内，向上滑超过 50px 且纵向为主
       if (sy >= 390 && dy <= -50 && Math.abs(dy) > Math.abs(dx) * 1.2) {
         safeVibrate()
-        this.exitApp()
+        this.enterInactive()
         return
       }
 
@@ -732,7 +784,7 @@ export default {
 
   /** 应用手机伴侣下发的配置：HA 地址 + 按钮清单 */
   applyConfig(cfg) {
-    if (!cfg || typeof cfg !== 'object') return
+    if (!cfg || typeof cfg !== 'object' || this.inactive) return
     try {
       const ha = cfg.ha || {}
       if (ha.baseUrl) {
