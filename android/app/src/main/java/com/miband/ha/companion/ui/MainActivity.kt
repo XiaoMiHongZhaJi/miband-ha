@@ -26,7 +26,6 @@ class MainActivity : AppCompatActivity() {
     private val logsFragment = LogsFragment()
     private var active: Fragment = homeFragment
     private var serviceStarted = false
-    private var buttonsDirty = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         startBridgeOnce()
         WearableBridge.refresh()
         BridgeRepository.checkHaConnection()
+        updateFab()
     }
 
     private fun startBridgeOnce() {
@@ -96,20 +96,15 @@ class MainActivity : AppCompatActivity() {
         updateFab()
     }
 
-    /** 同步悬浮窗默认隐藏，仅在按钮清单有未同步改动时于实体/手环按钮页显示。 */
+    /** 同步悬浮窗按当前按钮清单与上次同步快照的差异自动显隐，仅在实体/手环按钮页显示。 */
     private fun updateFab() {
-        binding.fabSync.isVisible = buttonsDirty && (active === entitiesFragment || active === buttonsFragment)
+        binding.fabSync.isVisible = ConfigStore.hasUnsyncedButtons() &&
+            (active === entitiesFragment || active === buttonsFragment)
     }
 
-    fun markEntitiesChanged() {
-        buttonsDirty = true
-        updateFab()
-    }
+    fun markEntitiesChanged() = updateFab()
 
-    fun clearEntitiesChanged() {
-        buttonsDirty = false
-        updateFab()
-    }
+    fun clearEntitiesChanged() = updateFab()
 
     fun showMsg(msg: String, duration: Int = Toast.LENGTH_LONG) {
         Toast.makeText(this, msg, duration).show()
@@ -133,7 +128,10 @@ class MainActivity : AppCompatActivity() {
                 showMsg("正在向手环同步 ${btns.size} 个按钮…", Toast.LENGTH_SHORT)
                 FetchBridgeProtocol.syncConfig(btns, cfg) { ok, msg ->
                     runOnUiThread {
-                        if (ok) clearEntitiesChanged()
+                        if (ok) {
+                            ConfigStore.markButtonsSynced(btns)
+                            clearEntitiesChanged()
+                        }
                         showMsg(msg)
                     }
                 }

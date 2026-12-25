@@ -12,7 +12,9 @@ object ConfigStore {
     private const val KEY_TOKEN = "ha_token"
     private const val KEY_REFRESH = "ha_refresh_ms"
     private const val KEY_BUTTONS = "band_buttons"
+    private const val KEY_WIDGET_ORDER = "widget_button_order"
     private const val KEY_LAST_SYNC = "last_sync_at"
+    private const val KEY_LAST_SYNCED_BUTTONS = "last_synced_buttons"
 
     @Volatile
     private var prefs: android.content.SharedPreferences? = null
@@ -51,8 +53,10 @@ object ConfigStore {
             .apply()
     }
 
-    fun getButtons(): MutableList<BandButton> {
-        val raw = p().getString(KEY_BUTTONS, "[]") ?: "[]"
+    fun getButtons(): MutableList<BandButton> =
+        parseButtons(p().getString(KEY_BUTTONS, "[]") ?: "[]")
+
+    private fun parseButtons(raw: String): MutableList<BandButton> {
         val list = mutableListOf<BandButton>()
         try {
             val arr = JSONArray(raw)
@@ -96,6 +100,10 @@ object ConfigStore {
     }
 
     fun saveButtons(buttons: List<BandButton>) {
+        p().edit().putString(KEY_BUTTONS, serializeButtons(buttons)).apply()
+    }
+
+    private fun serializeButtons(buttons: List<BandButton>): String {
         val arr = JSONArray()
         for (b in buttons) {
             val o = JSONObject()
@@ -118,7 +126,51 @@ object ConfigStore {
             }
             arr.put(o)
         }
-        p().edit().putString(KEY_BUTTONS, arr.toString()).apply()
+        return arr.toString()
+    }
+
+    /** 桌面小组件专用的按钮顺序（保存按钮 ID；空表示沿用手环顺序）。 */
+    fun getWidgetOrder(): List<String> {
+        val raw = p().getString(KEY_WIDGET_ORDER, "[]") ?: "[]"
+        return try {
+            val arr = JSONArray(raw)
+            val ids = mutableListOf<String>()
+            val seen = HashSet<String>()
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i, "")
+                if (id.isNotBlank() && seen.add(id)) ids.add(id)
+            }
+            ids
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveWidgetOrder(ids: List<String>) {
+        val arr = JSONArray()
+        val seen = HashSet<String>()
+        for (id in ids) {
+            if (id.isNotBlank() && seen.add(id)) arr.put(id)
+        }
+        p().edit().putString(KEY_WIDGET_ORDER, arr.toString()).apply()
+    }
+
+    /** 按小组件专用顺序返回手环按钮；新增按钮自动追加，已删除按钮自动忽略。 */
+    fun getWidgetButtons(): MutableList<BandButton> {
+        val all = getButtons()
+        val order = getWidgetOrder()
+        if (order.isEmpty()) return all
+        val byId = all.associateBy { it.id }
+        val result = mutableListOf<BandButton>()
+        val used = HashSet<String>()
+        for (id in order) {
+            val b = byId[id]
+            if (b != null && used.add(id)) result.add(b)
+        }
+        for (b in all) {
+            if (used.add(b.id)) result.add(b)
+        }
+        return result
     }
 
     fun setLastSyncAt(ts: Long) {
@@ -126,4 +178,19 @@ object ConfigStore {
     }
 
     fun getLastSyncAt(): Long = p().getLong(KEY_LAST_SYNC, 0L)
+
+    /**
+     * 当前按钮清单是否与上次成功同步到手环的快照不同。
+     * 用快照对比代替「修改过」标记，因此改了又改回去时会自动判定为无需同步。
+     */
+    fun hasUnsyncedButtons(): Boolean {
+        if (!p().contains(KEY_LAST_SYNCED_BUTTONS)) return getButtons().isNotEmpty()
+        val synced = parseButtons(p().getString(KEY_LAST_SYNCED_BUTTONS, "[]") ?: "[]")
+        return getButtons() != synced
+    }
+
+    /** 同步成功后记录实际同步到手环的按钮清单快照。 */
+    fun markButtonsSynced(buttons: List<BandButton>) {
+        p().edit().putString(KEY_LAST_SYNCED_BUTTONS, serializeButtons(buttons)).apply()
+    }
 }

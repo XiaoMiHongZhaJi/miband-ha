@@ -31,6 +31,11 @@
     <string name="widget_toast_fail">执行失败：%1$s</string>
     <string name="widget_status_ok">执行成功</string>
     <string name="widget_status_fail">失败：%1$s</string>
+    <string name="widget_add_title">快捷添加桌面小组件</string>
+    <string name="widget_add_action">添加</string>
+    <string name="widget_add_fallback_hint">若桌面未弹出添加确认，可长按桌面空白处 →「小部件 / 添加工具」→「HA 腕控」手动添加。</string>
+    <string name="widget_order_hint">长按条目上下拖动，调整小组件按钮顺序；此顺序与手环上的顺序相互独立。</string>
+    <string name="buttons_drag_hint">长按条目可上下拖动排序</string>
     <string name="widget_hint_title">添加桌面小组件</string>
     <string name="widget_hint_message">长按手机桌面空白处 → 选择「小部件 / 添加工具」→ 找到「HA 腕控」，提供 2×1、4×1、2×2、4×2、4×4 五种尺寸，1 个桌面格子对应 1 个按钮：\n\n· 2×1：2 个按钮\n· 4×1：4 个按钮\n· 2×2：4 个按钮\n· 4×2：8 个按钮\n· 4×4：16 个按钮\n\n添加后长按小组件并拖动边缘即可改变大小，显示的按钮数量会随格数自动增减（最多 4 列 × 6 行）。小组件显示的是「手环按钮」清单中排在最前面的按钮，点击后直接由手机向 HA 发送指令，无需手环参与。</string>
     <string name="widget_unconfigured">请先打开 App 配置 HA 地址与令牌</string>

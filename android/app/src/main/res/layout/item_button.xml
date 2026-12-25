@@ -48,7 +48,6 @@
                 android:ellipsize="end" />
         </LinearLayout>
 
-        <ImageButton android:id="@+id/btnUp" android:layout_width="34dp" android:layout_height="34dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_up" android:contentDescription="上移" />
         <ImageButton android:id="@+id/btnEdit" android:layout_width="34dp" android:layout_height="34dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_edit" android:contentDescription="重命名" />
         <ImageButton android:id="@+id/btnRemove" android:layout_width="34dp" android:layout_height="34dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_delete" android:contentDescription="删除" />
     </LinearLayout>

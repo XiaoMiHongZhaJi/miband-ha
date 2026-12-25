@@ -36,6 +36,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.WidgetOrderActivity"
+            android:exported="false"
+            android:label="编辑桌面小组件顺序" />
+
         <service
             android:name=".service.BridgeService"
             android:exported="false"

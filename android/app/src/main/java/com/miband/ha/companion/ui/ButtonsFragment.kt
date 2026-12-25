@@ -1,6 +1,8 @@
 package com.miband.ha.companion.ui
 
+import android.content.Intent
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -8,14 +10,18 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.miband.ha.companion.bridge.BridgeRepository
 import com.miband.ha.companion.R
 import com.miband.ha.companion.data.ConfigStore
 import com.miband.ha.companion.data.LogStore
+import com.miband.ha.companion.databinding.DialogWidgetSizesBinding
 import com.miband.ha.companion.databinding.FragmentButtonsBinding
 import com.miband.ha.companion.ha.EntityCatalog
+import com.miband.ha.companion.widget.WidgetPinHelper
 
 class ButtonsFragment : Fragment() {
     private var _binding: FragmentButtonsBinding? = null
@@ -30,12 +36,48 @@ class ButtonsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         adapter = ButtonAdapter(
-            onMoveUp = { pos -> moveUp(pos) },
             onEdit = { pos -> editLabel(pos) },
             onRemove = { pos -> remove(pos) },
         )
         b.recyclerButtons.layoutManager = LinearLayoutManager(requireContext())
         b.recyclerButtons.adapter = adapter
+        val touchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
+            ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0,
+        ) {
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder,
+            ): Boolean {
+                val from = viewHolder.bindingAdapterPosition
+                val to = target.bindingAdapterPosition
+                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
+                adapter.move(from, to)
+                return true
+            }
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) = Unit
+
+            override fun isLongPressDragEnabled(): Boolean = true
+
+            override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
+                super.onSelectedChanged(viewHolder, actionState)
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
+                    viewHolder.itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    viewHolder.itemView.tag = viewHolder.itemView.elevation
+                    viewHolder.itemView.animate().scaleX(1.02f).scaleY(1.02f).setDuration(120).start()
+                    viewHolder.itemView.elevation = 12f
+                }
+            }
+
+            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, viewHolder)
+                viewHolder.itemView.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                (viewHolder.itemView.tag as? Float)?.let { viewHolder.itemView.elevation = it }
+                if (adapter.items.isNotEmpty()) save(adapter.items.toMutableList())
+            }
+        })
+        touchHelper.attachToRecyclerView(b.recyclerButtons)
 
         b.btnSyncButtons.setOnClickListener { (activity as? MainActivity)?.syncToBand() }
         b.btnClearButtons.setOnClickListener {
@@ -52,12 +94,9 @@ class ButtonsFragment : Fragment() {
                 }
                 .show()
         }
-        b.btnWidgetHint.setOnClickListener {
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.widget_hint_title)
-                .setMessage(getString(R.string.widget_hint_message))
-                .setPositiveButton("知道了", null)
-                .show()
+        b.btnAddWidget.setOnClickListener { showWidgetSizeDialog() }
+        b.btnEditWidget.setOnClickListener {
+            startActivity(Intent(requireContext(), WidgetOrderActivity::class.java))
         }
         BridgeRepository.buttons.observe(viewLifecycleOwner) { render(it) }
     }
@@ -69,23 +108,36 @@ class ButtonsFragment : Fragment() {
         val ts = ConfigStore.getLastSyncAt()
         val lastSync = if (ts == 0L) "从未同步" else
             java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ts))
-        b.txtButtonsSummary.text = "已选 ${list.size} / 48 个按钮 · 手环共 $pages 页 · 上次同步：$lastSync" +
-            "\n桌面小组件按顺序显示前 N 个按钮（N 取决于小组件大小）"
+        b.txtButtonsSummary.text = "已选 ${list.size} / 48 个按钮 · 手环共 $pages 页\n上次同步：$lastSync"
+    }
+
+    private fun showWidgetSizeDialog() {
+        val view = DialogWidgetSizesBinding.inflate(layoutInflater)
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.widget_add_title)
+            .setView(view.root)
+            .setNegativeButton("关闭", null)
+            .create()
+        view.recyclerWidgetSizes.layoutManager = LinearLayoutManager(requireContext())
+        view.recyclerWidgetSizes.adapter = WidgetSizeAdapter { size ->
+            dialog.dismiss()
+            val accepted = WidgetPinHelper.pin(requireContext(), size.provider)
+            if (accepted) {
+                (activity as? MainActivity)?.showMsg("已请求桌面添加「${getString(size.labelRes)}」")
+            } else {
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.widget_hint_title)
+                    .setMessage(getString(R.string.widget_hint_message))
+                    .setPositiveButton("知道了", null)
+                    .show()
+            }
+        }
+        dialog.show()
     }
 
     private fun save(list: MutableList<com.miband.ha.companion.BandButton>) {
         BridgeRepository.saveButtons(list)
         (activity as? MainActivity)?.markEntitiesChanged()
-    }
-
-    private fun moveUp(pos: Int) {
-        if (pos <= 0) return
-        val list = ConfigStore.getButtons()
-        if (pos >= list.size) return
-        val item = list.removeAt(pos)
-        list.add(pos - 1, item)
-        save(list)
-        LogStore.d("按钮", "上移「${item.label}」到第 $pos 位")
     }
 
     private fun remove(pos: Int) {

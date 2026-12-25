@@ -7,11 +7,10 @@ import com.miband.ha.companion.BandButton
 import com.miband.ha.companion.databinding.ItemButtonBinding
 
 class ButtonAdapter(
-    private val onMoveUp: (Int) -> Unit,
     private val onEdit: (Int) -> Unit,
     private val onRemove: (Int) -> Unit,
 ) : RecyclerView.Adapter<ButtonAdapter.VH>() {
-    var items: List<BandButton> = emptyList()
+    val items: MutableList<BandButton> = mutableListOf()
 
     class VH(val binding: ItemButtonBinding) : RecyclerView.ViewHolder(binding.root)
 
@@ -26,14 +25,20 @@ class ButtonAdapter(
         b.txtIndex.text = (position + 1).toString()
         b.txtLabel.text = item.label
         b.txtAction.text = "${item.call.domain}.${item.call.service}  ·  ${item.call.serviceData["entity_id"] ?: ""}"
-        b.btnUp.isEnabled = position > 0
-        b.btnUp.setOnClickListener { onMoveUp(position) }
         b.btnEdit.setOnClickListener { onEdit(position) }
         b.btnRemove.setOnClickListener { onRemove(position) }
     }
 
+    fun move(from: Int, to: Int) {
+        if (from == to || from !in items.indices || to !in items.indices) return
+        val item = items.removeAt(from)
+        items.add(to, item)
+        notifyItemMoved(from, to)
+    }
+
     fun submit(list: List<BandButton>) {
-        items = list
+        items.clear()
+        items.addAll(list)
         notifyDataSetChanged()
     }
 }

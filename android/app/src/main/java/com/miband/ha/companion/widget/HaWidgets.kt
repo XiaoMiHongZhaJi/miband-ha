@@ -197,7 +197,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
         private fun render(context: Context, cls: Class<*>, appWidgetId: Int) {
             val app = context.applicationContext
             val grid = computeGrid(context, cls, appWidgetId)
-            val buttons = ConfigStore.getButtons()
+            val buttons = ConfigStore.getWidgetButtons()
             val cfg = ConfigStore.getHaConfig()
             val rv = RemoteViews(app.packageName, R.layout.widget)
 
@@ -385,7 +385,7 @@ abstract class BaseHaWidgetProvider : AppWidgetProvider() {
 
             val appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
             val index = intent.getIntExtra(EXTRA_INDEX, -1)
-            val buttons = ConfigStore.getButtons()
+            val buttons = ConfigStore.getWidgetButtons()
             val b = buttons.getOrNull(index)
             val cfg = ConfigStore.getHaConfig()
             if (b == null || !cfg.isReady) {
